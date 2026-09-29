@@ -5,6 +5,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import {
   Button,
   Card,
+  DatePicker,
   Form,
   FormItem,
   Input,
@@ -185,9 +186,16 @@ onBeforeRouteLeave(
               <Input v-model:value="model.title" placeholder="例：2026 年第 33 周市场周报" />
             </FormItem>
             <FormItem label="日期标签">
-              <Input
+              <DatePicker
+                v-if="kind === 'daily'"
                 v-model:value="model.dateLabel"
-                :placeholder="kind === 'weekly' ? '2026年8月10日-14日 或 2026-W33' : '2026-08-26'"
+                value-format="YYYY-MM-DD"
+                style="width: 100%"
+              />
+              <Input
+                v-else
+                v-model:value="model.dateLabel"
+                placeholder="2026年8月10日-14日 或 2026-W33"
               />
             </FormItem>
             <FormItem label="编号">

@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('#/api', () => api);
 
-async function mountEditor() {
+async function mountEditor(kind: 'daily' | 'weekly' = 'daily') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -30,7 +30,7 @@ async function mountEditor() {
       },
     ],
   });
-  await router.push('/research/edit/daily');
+  await router.push(`/research/edit/${kind}`);
   await router.isReady();
   const wrapper = mount(editView, {
     attachTo: document.body,
@@ -73,36 +73,50 @@ describe('research edit daily date label', () => {
     });
   });
 
-  it('hints the required YYYY-MM-DD format in the date label placeholder', async () => {
+  it('uses a date picker for the daily date label', async () => {
     const wrapper = await mountEditor();
-    const input = document.body.querySelector<HTMLInputElement>(
-      'input[placeholder="2026-08-26"]',
-    );
-    expect(input).toBeTruthy();
+
+    expect(wrapper.findComponent({ name: 'ADatePicker' }).exists()).toBe(true);
+    expect(
+      document.body.querySelector('input[placeholder="2026-08-26"]'),
+    ).toBeNull();
     wrapper.unmount();
   });
 
-  it.each(['2026年8月26日', '2026-8-26', '2026-02-31', ''])(
-    'blocks saving new daily reviews when date label is %p',
-    async (label) => {
-      const wrapper = await mountEditor();
-      setInput('input[placeholder="2026-08-26"]', label);
-      await clickSave();
+  it('keeps the free-form date label input for weekly reviews', async () => {
+    const wrapper = await mountEditor('weekly');
 
-      expect(api.saveResearchReview).not.toHaveBeenCalled();
-      expect(formAlert()).toContain('YYYY-MM-DD');
-      wrapper.unmount();
-    },
-  );
+    expect(wrapper.findComponent({ name: 'ADatePicker' }).exists()).toBe(false);
+    expect(
+      document.body.querySelector(
+        'input[placeholder="2026年8月10日-14日 或 2026-W33"]',
+      ),
+    ).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it('blocks saving a new daily review when no date is selected', async () => {
+    const wrapper = await mountEditor();
+    await clickSave();
+
+    expect(api.saveResearchReview).not.toHaveBeenCalled();
+    expect(formAlert()).toContain('YYYY-MM-DD');
+    wrapper.unmount();
+  });
 
   it('saves with the ISO label as slug when the date label is valid', async () => {
     const wrapper = await mountEditor();
     setInput('input[placeholder="例：2026 年第 33 周市场周报"]', '8 月 26 日市场复盘');
-    setInput('input[placeholder="2026-08-26"]', '2026-08-26');
+    wrapper
+      .findComponent({ name: 'ADatePicker' })
+      .vm.$emit('update:value', '2026-08-26');
     const textarea = document.body.querySelector<HTMLTextAreaElement>('textarea')!;
     textarea.value = '# 复盘内容';
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
     await flushPromises();
+
+    const slugInput = document.body.querySelector<HTMLInputElement>('input[disabled]');
+    expect(slugInput?.value).toBe('2026-08-26');
     await clickSave();
 
     expect(formAlert()).toBe('');
