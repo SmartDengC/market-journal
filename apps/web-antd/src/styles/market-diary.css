@@ -752,10 +752,6 @@ button:active {
   padding-top: 1rem;
 }
 
-.memo-modal-actions .ant-btn-dangerous {
-  margin-right: auto;
-}
-
 .memo-editor-textarea {
   background: var(--md-bg);
   border: 1px solid var(--md-border);

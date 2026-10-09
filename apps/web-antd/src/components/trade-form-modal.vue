@@ -470,10 +470,20 @@ onBeforeRouteLeave(
             <Select v-model:value="form.side" :options="[{ label: '做多', value: 'long' }, { label: '做空', value: 'short' }]" />
           </FormItem>
           <FormItem label="合约 / 证券代码">
-            <AutoComplete v-model:value="form.instrumentCode" :options="instrumentCodes" placeholder="MUUSDT / 159316" />
+            <AutoComplete
+              v-model:value="form.instrumentCode"
+              :filter-option="true"
+              :options="instrumentCodes"
+              placeholder="MUUSDT / 159316"
+            />
           </FormItem>
           <FormItem label="标的" required>
-            <AutoComplete v-model:value="form.symbol" :options="symbols" placeholder="黄金" />
+            <AutoComplete
+              v-model:value="form.symbol"
+              :filter-option="true"
+              :options="symbols"
+              placeholder="黄金"
+            />
           </FormItem>
           <FormItem label="策略" required>
             <AutoComplete v-model:value="form.strategy" :options="strategies" />

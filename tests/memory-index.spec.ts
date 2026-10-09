@@ -23,6 +23,10 @@ function clickElement(element: Element) {
   element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 }
 
+function buttonText(button: HTMLButtonElement) {
+  return button.textContent?.replaceAll(/\s/g, '') ?? '';
+}
+
 const listMemo = {
   attachments: [],
   createdAt: '2026-08-27T12:00:00.000Z',
@@ -149,6 +153,114 @@ describe('memory index', () => {
     expect(document.body.querySelector('.memo-content-panel .markdown-document pre')).not.toBeNull();
     expect(document.body.querySelector('.memo-content-panel .markdown-document table')).not.toBeNull();
     expect(document.body.querySelector('.memo-detail-modal textarea')).toBeNull();
+  });
+
+  it('offers deletion in the detail drawer and leaves the memo untouched when canceled', async () => {
+    api.listMemos.mockResolvedValue({
+      hasMore: false,
+      items: [listMemo],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    api.getMemo.mockResolvedValueOnce(detailMemo);
+    const router = createRouter({ history: createMemoryHistory(), routes: memoryRoutes });
+    await router.push('/memory');
+    await router.isReady();
+
+    const wrapper = mount(MemoryIndex, { attachTo: document.body, global: { plugins: [router] } });
+    await flushPromises();
+    await wrapper.find('.memo-list-item').trigger('click');
+    await flushPromises();
+
+    const deleteButton = [...document.body.querySelectorAll<HTMLButtonElement>('.ant-drawer-extra button')]
+      .find((button) => buttonText(button) === '删除');
+    expect(deleteButton).toBeTruthy();
+    expect(deleteButton?.classList.contains('ant-btn-dangerous')).toBe(true);
+    clickElement(deleteButton!);
+    await flushPromises();
+
+    const cancelButton = [...document.body.querySelectorAll<HTMLButtonElement>('.ant-modal-confirm button')]
+      .find((button) => buttonText(button) === '取消');
+    expect(cancelButton).toBeTruthy();
+    clickElement(cancelButton!);
+    await flushPromises();
+
+    expect(api.deleteMemo).not.toHaveBeenCalled();
+    expect(document.body.querySelector('.ant-drawer')).not.toBeNull();
+    wrapper.unmount();
+  });
+
+  it('deletes the selected memo from the detail drawer and reloads the current page', async () => {
+    api.listMemos
+      .mockResolvedValueOnce({
+        hasMore: false,
+        items: [listMemo],
+        page: 1,
+        pageSize: 20,
+        total: 1,
+      })
+      .mockResolvedValueOnce({
+        hasMore: false,
+        items: [],
+        page: 1,
+        pageSize: 20,
+        total: 0,
+      });
+    api.getMemo.mockResolvedValueOnce(detailMemo);
+    api.deleteMemo.mockResolvedValueOnce(undefined);
+    const router = createRouter({ history: createMemoryHistory(), routes: memoryRoutes });
+    await router.push('/memory');
+    await router.isReady();
+
+    const wrapper = mount(MemoryIndex, { attachTo: document.body, global: { plugins: [router] } });
+    await flushPromises();
+    await wrapper.find('.memo-list-item').trigger('click');
+    await flushPromises();
+
+    const deleteButton = [...document.body.querySelectorAll<HTMLButtonElement>('.ant-drawer-extra button')]
+      .find((button) => buttonText(button) === '删除');
+    clickElement(deleteButton!);
+    await flushPromises();
+    const confirmButton = [...document.body.querySelectorAll<HTMLButtonElement>('.ant-modal-confirm button')]
+      .find((button) => buttonText(button) === '删除');
+    clickElement(confirmButton!);
+    await flushPromises();
+
+    expect(api.deleteMemo).toHaveBeenCalledOnce();
+    expect(api.deleteMemo).toHaveBeenCalledWith('memo-1');
+    expect(api.listMemos).toHaveBeenCalledTimes(2);
+    expect(
+      document.body.querySelector('.ant-drawer-content-wrapper')?.getAttribute('style'),
+    ).toContain('display: none');
+    expect(wrapper.find('.memo-list-item').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('does not expose deletion inside the memo editor', async () => {
+    api.listMemos.mockResolvedValueOnce({
+      hasMore: false,
+      items: [listMemo],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+    });
+    api.getMemo.mockResolvedValueOnce(detailMemo);
+    const router = createRouter({ history: createMemoryHistory(), routes: memoryRoutes });
+    await router.push('/memory');
+    await router.isReady();
+
+    const wrapper = mount(MemoryIndex, { attachTo: document.body, global: { plugins: [router] } });
+    await flushPromises();
+    await wrapper.find('.memo-list-item').trigger('click');
+    await flushPromises();
+    clickElement(document.body.querySelector('.ant-drawer-extra .ant-btn-primary')!);
+    await flushPromises();
+
+    const editorActions = [...document.body.querySelectorAll<HTMLButtonElement>('.memo-modal-actions button')]
+      .map(buttonText);
+    expect(editorActions).toEqual(['关闭', '保存']);
+    wrapper.unmount();
   });
 
   it('pins a memo from the detail drawer and updates its list marker', async () => {

@@ -398,6 +398,7 @@ onBeforeUnmount(() => controller?.abort());
           <PushpinOutlined />{{ selectedMemo.pinned ? '取消固定' : '固定' }}
         </Button>
         <Button type="primary" @click="editMemo"><EditOutlined />编辑</Button>
+        <Button danger @click="removeMemo">删除</Button>
       </template>
 
       <Skeleton v-if="detailLoading" active :paragraph="{ rows: 8 }" />
@@ -509,7 +510,6 @@ onBeforeUnmount(() => controller?.abort());
           </div>
         </div>
         <div class="memo-modal-actions">
-          <Button danger @click="removeMemo">删除</Button>
           <Button @click="closeEditor">关闭</Button>
           <Button type="primary" :loading="detailSaving" @click="saveMemo">保存</Button>
         </div>

@@ -159,9 +159,80 @@ describe('trade detail drawer edit flow', () => {
       trades: [sampleTrade],
     });
     api.getTradingOptions.mockResolvedValue({
-      options: [],
+      options: [
+        { active: true, id: 'instrument-1', kind: 'instrument_code', label: 'MUUSDT', sortOrder: 10 },
+        { active: true, id: 'instrument-2', kind: 'instrument_code', label: 'XAUUSDT', sortOrder: 20 },
+        { active: true, id: 'symbol-1', kind: 'symbol', label: '原油', sortOrder: 10 },
+        { active: true, id: 'symbol-2', kind: 'symbol', label: '黄金', sortOrder: 20 },
+      ],
       settings: { defaultUsdtCnyRate: '7.2' },
     });
+  });
+
+  it.each([
+    ['MUUSDT', 'xau', ['XAUUSDT'], ['MUUSDT']],
+    ['MU', '黄', ['黄金'], ['原油']],
+  ])(
+    'filters the %s autocomplete options by the typed keyword',
+    async (currentValue, keyword, includedOptions, excludedOptions) => {
+      const wrapper = await openEditModal();
+      const input = [
+        ...document.body.querySelectorAll<HTMLInputElement>(
+          '.ant-modal .ant-select-selection-search-input',
+        ),
+      ].find((candidate) => candidate.value === currentValue)!;
+
+      input.focus();
+      input.value = keyword;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await flushPromises();
+
+      const visibleOptions = [
+        ...document.body.querySelectorAll<HTMLElement>(
+          '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content',
+        ),
+      ].map((option) => option.textContent?.trim());
+      expect(visibleOptions).toEqual(expect.arrayContaining(includedOptions));
+      for (const excludedOption of excludedOptions) {
+        expect(visibleOptions).not.toContain(excludedOption);
+      }
+      wrapper.unmount();
+    },
+  );
+
+  it('keeps custom instrument and symbol values when the trade is saved', async () => {
+    const wrapper = await openEditModal();
+    const comboboxInputs = [
+      ...document.body.querySelectorAll<HTMLInputElement>(
+        '.ant-modal .ant-select-selection-search-input',
+      ),
+    ];
+    const instrumentInput = comboboxInputs.find((input) => input.value === 'MUUSDT')!;
+    const symbolInput = comboboxInputs.find((input) => input.value === 'MU')!;
+
+    instrumentInput.value = 'CUSTOM-1';
+    instrumentInput.dispatchEvent(new Event('input', { bubbles: true }));
+    symbolInput.value = '自定义标的';
+    symbolInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+
+    api.updateTrade.mockResolvedValue({
+      ...sampleTrade,
+      instrumentCode: 'CUSTOM-1',
+      symbol: '自定义标的',
+      version: 5,
+    });
+    const okButton = [...document.body.querySelectorAll('.ant-modal .ant-btn')].find((button) =>
+      button.textContent?.includes('保存交易'),
+    );
+    clickElement(okButton!);
+    await flushPromises();
+
+    expect(api.updateTrade).toHaveBeenCalledWith(
+      'trade-1',
+      expect.objectContaining({ instrumentCode: 'CUSTOM-1', symbol: '自定义标的' }),
+    );
+    wrapper.unmount();
   });
 
   it('opens the edit modal prefilled with the current trade when 编辑 is clicked', async () => {
