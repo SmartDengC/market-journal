@@ -46,7 +46,12 @@
     "dayjs": "catalog:",
     "decimal.js": "^10.6.0",
     "dompurify": "^3.2.6",
-    "marked": "^18.0.10",
+    "markdown-it": "^15.0.3",
+    "markdown-it-footnote": "^4.0.0",
+    "markdown-it-mark": "^4.0.0",
+    "markdown-it-sub": "^2.0.0",
+    "markdown-it-sup": "^2.0.0",
+    "markdown-it-task-lists": "^2.1.1",
     "pinia": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:"

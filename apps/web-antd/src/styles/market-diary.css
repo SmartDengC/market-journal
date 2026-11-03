@@ -3,6 +3,7 @@
   --md-accent-soft: #e7f0e9;
   --md-bg: #f3f5f1;
   --md-border: #dce2da;
+  --md-highlight: #f8e7a0;
   --md-muted: #657168;
   --md-negative: #a9463d;
   --md-positive: #2f7553;
@@ -16,6 +17,7 @@
   --md-accent-soft: #1f3429;
   --md-bg: #111814;
   --md-border: #2a382f;
+  --md-highlight: #66551e;
   --md-muted: #99a69d;
   --md-negative: #dd8277;
   --md-positive: #72b68e;
@@ -256,6 +258,45 @@ button:active {
   margin: 0.7rem 0;
 }
 
+.markdown-document mark {
+  background: var(--md-highlight);
+  border-radius: 0.15em;
+  color: inherit;
+  padding: 0.05em 0.15em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.markdown-document :is(sub, sup) {
+  font-size: 0.75em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+.markdown-document sub { bottom: -0.25em; }
+.markdown-document sup { top: -0.5em; }
+
+.markdown-document .markdown-toc {
+  background: var(--md-accent-soft);
+  border-radius: 0.5rem;
+  margin: 1rem 0;
+  padding: 0.65rem 1rem;
+}
+
+.markdown-document .markdown-toc ul {
+  margin: 0.2rem 0;
+}
+
+.markdown-document .footnotes {
+  color: var(--md-muted);
+  font-size: 0.875em;
+}
+
+.markdown-document :is(h1, h2, h3, h4, h5, h6, .footnote-item, .footnote-ref) {
+  scroll-margin-block-start: 1rem;
+}
+
 .markdown-document :is(hr, hr[data-markdown]) {
   background: var(--md-border);
   border: none;
@@ -364,6 +405,9 @@ button:active {
   text-align: left;
   white-space: nowrap;
 }
+
+.markdown-document [align="center"] { text-align: center; }
+.markdown-document [align="right"] { text-align: right; }
 
 .markdown-document tr:last-child :is(th, td) {
   border-bottom: none;

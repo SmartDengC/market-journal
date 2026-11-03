@@ -1,4 +1,3 @@
-import type { Page, Route } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 const sessionUser = {
@@ -47,12 +46,89 @@ test.describe('markdown document rendering', () => {
     );
 
     // Headings must become real elements, not literal markdown markers.
-    expect(html).toContain('<h1>');
+    expect(html).toMatch(/<h1\s[^>]*id=/);
     expect(html).toContain('</h1>');
-    expect(html).toContain('<h2>');
+    expect(html).toMatch(/<h2\s[^>]*id=/);
     expect(html).toContain('<blockquote>');
     expect(html).toContain('<table>');
     expect(html).not.toContain('# 2026年8月26日');
     expect(html).not.toContain('## 2026年8月26日');
   });
+
+  for (const kind of ['daily', 'weekly']) {
+    test(`renders Typora text and local navigation in ${kind} reading and preview`, async ({ page }, testInfo) => {
+      const content = [
+        '[toc]',
+        '# 市场概览',
+        '领跌：==激光产业==；==美国中期选举11月3日举行==。H~2~O 与 x^2^。说明[^注]。',
+        '[查看后文](#风险观察)',
+        '- [x] 已完成',
+        '- [ ] 待处理',
+        '| 市场 | 变化 |\n|---|---:|\n| A股 | +1% |',
+        '~~删除~~ [外链](https://example.com)',
+        '<span style="position:fixed" onclick="alert(1)">安全内容</span><a href="javascript:alert(1)">危险链接</a><script>alert(1)</script>',
+        ...Array.from({ length: 30 }, (_, i) => `市场观察第 ${i + 1} 段。`),
+        '## 风险观察',
+        '风险正文。',
+        '## 风险观察',
+        '重复标题正文。',
+        '[^注]: **脚注内容**',
+      ].join('\n\n');
+      const fixture = { ...review, content, kind, version: 1 };
+      await page.route('**/api/auth/session', (route) => route.fulfill({ json: sessionUser }));
+      await page.route('**/api/reviews?**', (route) => route.fulfill({ json: [fixture] }));
+      await page.route(`**/api/reviews/${kind}/${review.slug}`, (route) => route.fulfill({ json: fixture }));
+      await page.goto(`/research/${kind}?dateFrom=2026-08-26&dateTo=2026-08-26`);
+      await page.getByRole('button', { name: '阅读', exact: true }).click();
+      const drawer = page.locator('.ant-drawer');
+      await expect(drawer.locator('mark')).toHaveText(['激光产业', '美国中期选举11月3日举行']);
+      await expect(drawer.locator('sub')).toHaveText('2');
+      await expect(drawer.locator('input[type="checkbox"][disabled]')).toHaveCount(2);
+      await expect(drawer.locator('table')).toHaveCount(1);
+      await expect(drawer.locator('td').last()).toHaveCSS('text-align', 'right');
+      await expect(drawer.locator('s')).toHaveText('删除');
+      await expect(drawer.locator('.markdown-document [style], .markdown-document [onclick], .markdown-document script, .markdown-document a[href^="javascript:"]')).toHaveCount(0);
+      await expect(drawer.getByRole('link', { name: '外链', exact: true })).toHaveAttribute('target', '_blank');
+
+      await drawer.locator('.ant-drawer-extra button').click();
+      const modal = page.locator('.research-edit-modal');
+      await modal.getByText('预览', { exact: true }).click();
+      const preview = modal.locator('.markdown-document');
+      await expect(preview.locator('mark')).toHaveCount(2);
+      const originalUrl = page.url();
+      const fixedFields = await modal.locator('.research-editor-fields').boundingBox();
+      const headings = await preview.locator('h1, h2').evaluateAll((els) => els.map((el) => el.id));
+      expect(new Set(headings).size).toBe(3);
+      await preview.locator('.markdown-toc').getByRole('link', { name: '风险观察', exact: true }).first().click();
+      await expect(preview.locator('h2').first()).toBeInViewport();
+      expect(page.url()).toBe(originalUrl);
+      expect(await modal.locator('.research-editor-fields').boundingBox()).toEqual(fixedFields);
+
+      const ref = preview.locator('.footnote-ref a');
+      await ref.click();
+      await expect(preview.locator('.footnote-item')).toBeInViewport();
+      await preview.locator('.footnote-backref').click();
+      await expect(ref).toBeInViewport();
+      expect(page.url()).toBe(originalUrl);
+      await expect(ref).not.toHaveAttribute('target', '_blank');
+
+      await modal.getByText('编辑', { exact: true }).click();
+      await expect(modal.locator('textarea')).toHaveValue(content);
+      await modal.getByText('预览', { exact: true }).click();
+      const lightBackground = await preview.locator('mark').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+      await modal.getByRole('button', { name: '关 闭', exact: true }).click();
+      // The header theme switch is hidden at mobile breakpoints.
+      const viewport = page.viewportSize()!;
+      if (viewport.width < 768) await page.setViewportSize({ width: 1280, height: viewport.height });
+      await page.getByRole('button', { name: 'dark', exact: true }).click();
+      if (viewport.width < 768) await page.setViewportSize(viewport);
+      await page.getByRole('button', { name: '阅读', exact: true }).click();
+      await expect(drawer.locator('mark')).toHaveCount(2);
+      const darkBackground = await drawer.locator('mark').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(darkBackground).not.toBe(lightBackground);
+      expect(darkBackground).not.toBe('rgba(0, 0, 0, 0)');
+      await expect(drawer.locator('.ant-drawer-content')).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: testInfo.outputPath('typora-dark.png') });
+    });
+  }
 });

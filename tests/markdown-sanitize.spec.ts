@@ -58,13 +58,14 @@ describe('Markdown HTML sanitizing', () => {
 
   it('keeps table markup', () => {
     const output = sanitizeMarkdownHtml(
-      '<table><tr><td>上证</td><td>+1.2%</td></tr></table>',
+      '<table><tr><td>上证</td><td align="right">+1.2%</td></tr></table>',
     );
 
     // happy-dom 序列化时可能省略 <table> 外层，但 <td> 内容保留
     expect(output).toContain('<td>');
     expect(output).toContain('上证');
     expect(output).toContain('+1.2%');
+    expect(output).toContain('align="right"');
   });
 
   it('allows task list checkboxes', () => {
