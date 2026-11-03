@@ -365,14 +365,16 @@ onBeforeUnmount(() => refreshController?.abort());
             { label: '预览', value: 'preview' },
           ]"
         />
-        <Textarea
-          v-if="editorMode === 'edit'"
-          v-model:value="editorModel.content"
-          :auto-size="{ minRows: 20 }"
-          placeholder="粘贴或输入 Markdown 内容"
-        />
-        <div v-else class="preview-surface">
-          <MarkdownDocument :markdown="editorModel.content" />
+        <div class="research-editor-content">
+          <Textarea
+            v-if="editorMode === 'edit'"
+            v-model:value="editorModel.content"
+            :auto-size="{ minRows: 20 }"
+            placeholder="粘贴或输入 Markdown 内容"
+          />
+          <div v-else class="preview-surface">
+            <MarkdownDocument :markdown="editorModel.content" />
+          </div>
         </div>
         <p v-if="editorError" class="form-alert" role="alert">{{ editorError }}</p>
       </div>
