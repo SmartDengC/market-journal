@@ -323,7 +323,7 @@ onBeforeUnmount(() => refreshController?.abort());
       <Result v-else-if="detailError" status="error" title="读取复盘详情失败" :sub-title="detailError">
         <template #extra><Button @click="selectedReview && openReview(selectedReview)">重试</Button></template>
       </Result>
-      <MarkdownDocument v-else-if="selectedReview" :markdown="selectedReview.content" />
+      <MarkdownDocument v-else-if="selectedReview" full-width-tables :markdown="selectedReview.content" />
     </Drawer>
 
     <Modal
@@ -373,7 +373,7 @@ onBeforeUnmount(() => refreshController?.abort());
             placeholder="粘贴或输入 Markdown 内容"
           />
           <div v-else class="preview-surface">
-            <MarkdownDocument :markdown="editorModel.content" />
+            <MarkdownDocument full-width-tables :markdown="editorModel.content" />
           </div>
         </div>
         <p v-if="editorError" class="form-alert" role="alert">{{ editorError }}</p>

@@ -4,10 +4,10 @@ import { computed, useId } from 'vue';
 import { renderMarkdown } from '#/lib/markdown-render';
 import { sanitizeMarkdownHtml } from '#/lib/markdown-sanitize';
 
-const props = defineProps<{ markdown: string }>();
+const props = defineProps<{ fullWidthTables?: boolean; markdown: string }>();
 const documentId = `markdown-${useId()}`;
 const html = computed(() =>
-  sanitizeMarkdownHtml(renderMarkdown(props.markdown || '', documentId)),
+  sanitizeMarkdownHtml(renderMarkdown(props.markdown || '', documentId, props.fullWidthTables)),
 );
 
 function followFragment(event: MouseEvent) {

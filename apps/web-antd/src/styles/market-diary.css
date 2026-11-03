@@ -399,6 +399,19 @@ button:active {
   width: max-content;
 }
 
+.markdown-document .markdown-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  width: 100%;
+}
+
+.markdown-document .markdown-table-scroll > table {
+  display: table;
+  max-width: none;
+  overflow: visible;
+  width: 100%;
+}
+
 .markdown-document :is(th, td) {
   border-bottom: 1px solid var(--md-border);
   padding: 0.65rem 0.85rem;

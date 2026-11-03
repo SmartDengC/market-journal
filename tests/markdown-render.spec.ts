@@ -9,6 +9,15 @@ function documentFor(markdown: string, prefix = 'review') {
 }
 
 describe('review Markdown rendering', () => {
+  it('opts into scrollable tables without changing the default rendering', () => {
+    const source = '| 市场 | 变化 |\n|---|---:|\n| A股 | +1% |';
+    const doc = document.createElement('div');
+    doc.innerHTML = renderMarkdown(source, 'review', true);
+    expect(doc.querySelector('.markdown-table-scroll > table td')?.textContent).toBe('A股');
+    expect(doc.querySelector('.markdown-table-scroll td[align="right"]')?.textContent).toBe('+1%');
+    expect(documentFor(source).querySelector('.markdown-table-scroll')).toBeNull();
+  });
+
   it('supports highlights containing bold text and links, and sub/superscripts', () => {
     const doc = documentFor('==**重点**与[来源](https://example.com)== H~2~O x^2^');
     expect(doc.querySelector('mark strong')?.textContent).toBe('重点');

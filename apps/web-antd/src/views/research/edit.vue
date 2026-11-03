@@ -215,7 +215,7 @@ onBeforeRouteLeave(
           placeholder="粘贴或输入 Markdown 内容"
         />
         <div v-else class="preview-surface">
-          <MarkdownDocument :markdown="model.content" />
+          <MarkdownDocument full-width-tables :markdown="model.content" />
         </div>
         <p v-if="error" class="form-alert" role="alert">{{ error }}</p>
       </template>

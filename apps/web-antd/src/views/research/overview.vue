@@ -224,7 +224,7 @@ onBeforeUnmount(() => quoteAbortController?.abort());
       <section v-if="!weeklyReview && !dailyReview" class="terminal-panel state-panel"><Empty description="尚未创建复盘" /></section>
     </section>
 
-    <Drawer v-model:open="drawerOpen" width="min(52rem, 92vw)" :title="readingReview?.title"><MarkdownDocument v-if="readingReview" :markdown="readingReview.content" /></Drawer>
+    <Drawer v-model:open="drawerOpen" width="min(52rem, 92vw)" :title="readingReview?.title"><MarkdownDocument v-if="readingReview" full-width-tables :markdown="readingReview.content" /></Drawer>
     <Drawer v-model:open="configOpen" title="行情配置" width="min(38rem, 92vw)">
       <div class="config-toolbar"><span class="muted">启用的行情会显示在总览卡片中。</span><Button type="primary" @click="openCreate">新增行情</Button></div>
       <Skeleton v-if="configLoading" active />

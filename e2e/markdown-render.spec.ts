@@ -1,4 +1,36 @@
+import type { Locator } from '@playwright/test';
+
 import { expect, test } from '@playwright/test';
+
+async function expectFullWidthTables(markdown: Locator) {
+  const metrics = await markdown.evaluate((article) => {
+    const wrappers = [...article.querySelectorAll<HTMLElement>('.markdown-table-scroll')];
+    return {
+      width: article.getBoundingClientRect().width,
+      clientWidth: article.clientWidth,
+      scrollWidth: article.scrollWidth,
+      tables: wrappers.map((wrapper) => ({
+        width: wrapper.getBoundingClientRect().width,
+        clientWidth: wrapper.clientWidth,
+        scrollWidth: wrapper.scrollWidth,
+        tableWidth: wrapper.querySelector('table')!.getBoundingClientRect().width,
+      })),
+    };
+  });
+  expect(metrics.tables).toHaveLength(2);
+  expect(Math.abs(metrics.tables[0]!.tableWidth - metrics.width)).toBeLessThanOrEqual(1);
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+  for (const table of metrics.tables) {
+    expect(Math.abs(table.width - metrics.width)).toBeLessThanOrEqual(1);
+  }
+  expect(metrics.tables[1]!.scrollWidth).toBeGreaterThan(metrics.tables[1]!.clientWidth);
+  const wide = markdown.locator('.markdown-table-scroll').last();
+  const endReached = await wide.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+    return Math.abs(el.scrollWidth - el.clientWidth - el.scrollLeft) <= 1;
+  });
+  expect(endReached).toBe(true);
+}
 
 const sessionUser = {
   loggedIn: true,
@@ -40,6 +72,7 @@ test.describe('markdown document rendering', () => {
     await page.goto('/report/daily/2026-08-26', { waitUntil: 'networkidle' });
 
     await page.waitForSelector('.markdown-document');
+    await expect(page.locator('.markdown-table-scroll')).toHaveCount(1);
 
     const html = await page.evaluate(
       () => document.querySelector('.markdown-document')?.innerHTML ?? '',
@@ -65,6 +98,7 @@ test.describe('markdown document rendering', () => {
         '- [x] 已完成',
         '- [ ] 待处理',
         '| 市场 | 变化 |\n|---|---:|\n| A股 | +1% |',
+        `| ${Array.from({ length: 8 }, (_, i) => `指标${i + 1}`).join(' | ')} |\n| ${Array.from({ length: 8 }, () => '---:').join(' | ')} |\n| ${Array.from({ length: 8 }, (_, i) => `LONG_MARKET_IDENTIFIER_${i + 1}`).join(' | ')} |`,
         '~~删除~~ [外链](https://example.com)',
         '<span style="position:fixed" onclick="alert(1)">安全内容</span><a href="javascript:alert(1)">危险链接</a><script>alert(1)</script>',
         ...Array.from({ length: 30 }, (_, i) => `市场观察第 ${i + 1} 段。`),
@@ -84,8 +118,10 @@ test.describe('markdown document rendering', () => {
       await expect(drawer.locator('mark')).toHaveText(['激光产业', '美国中期选举11月3日举行']);
       await expect(drawer.locator('sub')).toHaveText('2');
       await expect(drawer.locator('input[type="checkbox"][disabled]')).toHaveCount(2);
-      await expect(drawer.locator('table')).toHaveCount(1);
+      await expect(drawer.locator('table')).toHaveCount(2);
       await expect(drawer.locator('td').last()).toHaveCSS('text-align', 'right');
+      await expect(drawer.locator('.ant-drawer-content')).toBeInViewport({ ratio: 1 });
+      await expectFullWidthTables(drawer.locator('.markdown-document'));
       await expect(drawer.locator('s')).toHaveText('删除');
       await expect(drawer.locator('.markdown-document [style], .markdown-document [onclick], .markdown-document script, .markdown-document a[href^="javascript:"]')).toHaveCount(0);
       await expect(drawer.getByRole('link', { name: '外链', exact: true })).toHaveAttribute('target', '_blank');
@@ -95,6 +131,7 @@ test.describe('markdown document rendering', () => {
       await modal.getByText('预览', { exact: true }).click();
       const preview = modal.locator('.markdown-document');
       await expect(preview.locator('mark')).toHaveCount(2);
+      await expectFullWidthTables(preview);
       const originalUrl = page.url();
       const fixedFields = await modal.locator('.research-editor-fields').boundingBox();
       const headings = await preview.locator('h1, h2').evaluateAll((els) => els.map((el) => el.id));

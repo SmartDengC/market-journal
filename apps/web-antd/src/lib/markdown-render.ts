@@ -16,6 +16,7 @@ interface Heading {
 
 interface RenderContext extends Env {
   docId: string;
+  fullWidthTables: boolean;
   headings: Heading[];
   prefix: string;
 }
@@ -26,6 +27,16 @@ const parser = new MarkdownIt({ breaks: false, html: true, linkify: true })
   .use(sup)
   .use(footnote)
   .use(taskLists);
+
+for (const type of ['table_open', 'table_close']) {
+  parser.renderer.rules[type] = (tokens, index, options, env, renderer) => {
+    const tag = renderer.renderToken(tokens, index, options);
+    if (!env?.fullWidthTables) return tag;
+    return type === 'table_open'
+      ? `<div class="markdown-table-scroll">${tag}`
+      : `${tag}</div>\n`;
+  };
+}
 
 // Preserve table alignment without allowing arbitrary inline styles through sanitization.
 for (const type of ['th_open', 'td_open']) {
@@ -122,6 +133,6 @@ parser.renderer.rules.review_toc = (_tokens, _index, _options, environment) => {
 };
 
 /** Parse Markdown once per render; the consumer must sanitize the resulting HTML. */
-export function renderMarkdown(markdown: string, prefix: string): string {
-  return parser.render(markdown, { docId: prefix, headings: [], prefix } satisfies RenderContext);
+export function renderMarkdown(markdown: string, prefix: string, fullWidthTables = false): string {
+  return parser.render(markdown, { docId: prefix, fullWidthTables, headings: [], prefix } satisfies RenderContext);
 }

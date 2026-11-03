@@ -72,7 +72,7 @@ function backToArchive() {
         <h2>{{ review.title }}</h2>
         <p>{{ review.dateLabel }}</p>
       </header>
-      <MarkdownDocument :markdown="review.content" />
+      <MarkdownDocument full-width-tables :markdown="review.content" />
     </article>
   </PageFrame>
 </template>
