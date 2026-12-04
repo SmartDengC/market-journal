@@ -4,16 +4,16 @@ const routes: RouteRecordRaw[] = [
   {
     children: [
       {
-        component: () => import('#/views/quant/overview.vue'),
-        meta: { fullPathKey: false, icon: 'lucide:chart-spline', title: 'Quant 总览' },
-        name: 'QuantOverview',
-        path: '/quant',
-      },
-      {
         component: () => import('#/views/quant/strategies.vue'),
         meta: { fullPathKey: false, icon: 'lucide:list-ordered', title: 'Quant 策略' },
         name: 'QuantStrategies',
         path: '/quant/strategies',
+      },
+      {
+        component: () => import('#/views/quant/overview.vue'),
+        meta: { fullPathKey: false, icon: 'lucide:chart-spline', title: 'Quant 总览' },
+        name: 'QuantOverview',
+        path: '/quant',
       },
     ],
     meta: {

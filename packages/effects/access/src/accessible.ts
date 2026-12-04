@@ -29,7 +29,7 @@ async function generateAccessible(
   // 生成路由
   const accessibleRoutes = await generateRoutes(mode, options);
 
-  // 子路由也可能使用绝对路径 `/`（例如 ResearchOverview）。优先选择
+  // 子路由也可能使用绝对路径 `/`。优先选择
   // 仍包含动态子路由的根记录，避免二次生成时误把子路由当成根路由。
   const rootCandidates = router
     .getRoutes()

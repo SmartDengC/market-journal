@@ -6,12 +6,6 @@ const routes: RouteRecordRaw[] = [
   {
     children: [
       {
-        component: () => import('#/views/trading/rules.vue'),
-        meta: { icon: 'lucide:book-open-check', title: '交易规则' },
-        name: 'TradingRules',
-        path: '/trading/rules',
-      },
-      {
         component: () => import('#/views/trading/overview.vue'),
         // fullPathKey: false 让布局以 path 作为组件 key，
         // 页面把 tradeId/日期筛选同步进 query 时不会重挂载组件、丢失弹窗状态。
@@ -43,6 +37,12 @@ const routes: RouteRecordRaw[] = [
         meta: { fullPathKey: false, icon: 'lucide:chart-spline', title: '统计洞察' },
         name: 'TradingAnalytics',
         path: '/trading/analytics',
+      },
+      {
+        component: () => import('#/views/trading/rules.vue'),
+        meta: { icon: 'lucide:book-open-check', title: '交易规则' },
+        name: 'TradingRules',
+        path: '/trading/rules',
       },
       {
         component: () => import('#/views/trading/options.vue'),

@@ -12,7 +12,7 @@ describe('accessible routes', () => {
     });
     const routes = [
       {
-        children: [{ name: 'ResearchOverview', path: '/' }],
+        children: [{ name: 'AbsoluteRootChild', path: '/' }],
         name: 'Research',
         path: '/research-root',
       },

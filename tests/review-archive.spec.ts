@@ -1,9 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { createMemoryHistory, createRouter } from 'vue-router';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ReviewArchive from '#/components/review-archive.vue';
+import DailyArchive from '#/views/research/daily.vue';
+import ResearchReport from '#/views/research/report.vue';
+import WeeklyArchive from '#/views/research/weekly.vue';
 
 const api = vi.hoisted(() => ({
   deleteResearchReview: vi.fn(),
@@ -65,6 +68,130 @@ describe('research review archive', () => {
   afterEach(() => {
     mountedWrappers.splice(0).forEach((wrapper) => wrapper.unmount());
     document.body.innerHTML = '';
+  });
+
+  it('defaults the daily archive to one calendar month of Shanghai dates', async () => {
+    vi.setSystemTime(new Date('2026-03-30T17:00:00Z'));
+    try {
+      await mountArchive();
+
+      expect(api.listResearchReviews).toHaveBeenCalledWith(
+        expect.objectContaining({ dateFrom: '2026-02-28', dateTo: '2026-03-31' }),
+        expect.any(AbortSignal),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows 20 results per page and returns to page one after querying', async () => {
+    api.listResearchReviews.mockResolvedValue(
+      Array.from({ length: 21 }, (_, index) => ({
+        ...review,
+        id: `paginated-review-${index + 1}`,
+        title: `市场复盘 ${index + 1}`,
+      })),
+    );
+    const { wrapper } = await mountArchive();
+    const rows = () => wrapper.findAll('.archive-table tbody tr');
+    const next = () => wrapper.get('.ant-pagination-next button');
+    const previous = () => wrapper.get('.ant-pagination-prev button');
+
+    expect(rows()).toHaveLength(20);
+    expect(previous().attributes('disabled')).toBeDefined();
+
+    await next().trigger('click');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]!.text()).toContain('市场复盘 21');
+    expect(next().attributes('disabled')).toBeDefined();
+
+    await previous().trigger('click');
+    expect(rows()).toHaveLength(20);
+    expect(api.listResearchReviews).toHaveBeenCalledTimes(1);
+
+    await next().trigger('click');
+    const queryButton = wrapper.findAll('button').find((button) => /^查\s*询$/.test(button.text()));
+    await queryButton!.trigger('click');
+    await flushPromises();
+
+    expect(api.listResearchReviews).toHaveBeenCalledTimes(2);
+    expect(rows()).toHaveLength(20);
+    expect(previous().attributes('disabled')).toBeDefined();
+  });
+
+  it('returns to page one when the page size changes', async () => {
+    api.listResearchReviews.mockResolvedValue(
+      Array.from({ length: 21 }, (_, index) => ({
+        ...review,
+        id: `paginated-review-${index + 1}`,
+        title: `市场复盘 ${index + 1}`,
+      })),
+    );
+    const { wrapper } = await mountArchive();
+    await wrapper.get('.ant-pagination-next button').trigger('click');
+    await wrapper.get('.ant-pagination-options .ant-select-selector').trigger('mousedown');
+    await flushPromises();
+
+    const options = [...document.body.querySelectorAll('.ant-select-item-option')];
+    expect(options.map((option) => option.textContent?.match(/\d+/)?.[0])).toEqual([
+      '10', '20', '50', '100',
+    ]);
+    clickElement(options[0]!);
+    await flushPromises();
+
+    const rows = wrapper.findAll('.archive-table tbody tr');
+    expect(rows).toHaveLength(10);
+    expect(rows[0]!.text()).toContain('市场复盘 1');
+    expect(wrapper.get('.ant-pagination-prev button').attributes('disabled')).toBeDefined();
+    expect(api.listResearchReviews).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([0, 1])('keeps the page-size control available with %i results', async (count) => {
+    api.listResearchReviews.mockResolvedValue(count === 0 ? [] : [review]);
+    const { wrapper } = await mountArchive();
+
+    expect(wrapper.get('.ant-pagination-options').text()).toContain('20');
+    expect(wrapper.get('.ant-pagination-next button').attributes('disabled')).toBeDefined();
+  });
+
+  it.each([
+    { archive: DailyArchive, kind: 'daily', slug: '2026-08-31' },
+    { archive: WeeklyArchive, kind: 'weekly', slug: '2026-W36' },
+  ] as const)('refreshes the $kind list once on every visit', async ({ archive, kind, slug }) => {
+    const archivePath = `/research/${kind}`;
+    const detailPath = `/report/${kind}/${slug}`;
+    const newReview = { ...review, id: 'new-review', kind, slug, title: '新建的市场复盘' };
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { component: archive, path: archivePath },
+        { component: ResearchReport, path: `/report/${kind}/:slug` },
+      ],
+    });
+    api.listResearchReviews.mockResolvedValue([{ ...review, kind }]);
+    api.getResearchReview.mockResolvedValue(newReview);
+    await router.push(archivePath);
+    const wrapper = mount(RouterView, { global: { plugins: [router] } });
+    mountedWrappers.push(wrapper);
+    await flushPromises();
+
+    expect(api.listResearchReviews).toHaveBeenCalledTimes(1);
+    expect(wrapper.get('.archive-table').text()).toContain(review.title);
+
+    await router.push(detailPath);
+    await flushPromises();
+    api.listResearchReviews.mockResolvedValue([newReview]);
+    const backButton = wrapper.findAll('button').find((button) => button.text() === '返回归档');
+    await backButton!.trigger('click');
+    await flushPromises();
+
+    expect(router.currentRoute.value.path).toBe(archivePath);
+    expect(api.listResearchReviews).toHaveBeenCalledTimes(2);
+    expect(api.listResearchReviews).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind }),
+      expect.any(AbortSignal),
+    );
+    expect(wrapper.get('.archive-table').text()).toContain(newReview.title);
   });
 
   it('opens the selected review in a right drawer with rendered Markdown', async () => {

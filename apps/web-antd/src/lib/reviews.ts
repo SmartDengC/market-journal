@@ -116,18 +116,8 @@ export function firstTable(markdown: string, heading: string) {
   return parseTables(section(markdown, heading))[0] ?? null;
 }
 
-export function tableForHeading(markdown: string, heading: string, offset = 0) {
-  return parseTables(section(markdown, heading))[offset] ?? null;
-}
-
 export function findRow(table: null | Table, name: string) {
   return table?.rows.find((row) => row[0]?.includes(name)) ?? null;
-}
-
-export function changeTone(value = "") {
-  if (/[-−]|跌|流出|恐慌|崩/.test(value)) return "negative";
-  if (/\+|涨|流入|反弹|跑赢/.test(value)) return "positive";
-  return "neutral";
 }
 
 export function stripMarkdown(value: string) {

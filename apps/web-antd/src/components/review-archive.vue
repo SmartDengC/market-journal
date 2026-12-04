@@ -1,13 +1,7 @@
-<script lang="ts">
-import type { ResearchReview as CachedResearchReview } from '#/types/research';
-
-const archiveCache = new Map<string, CachedResearchReview[]>();
-</script>
-
 <script lang="ts" setup>
 import type { ResearchReview } from '#/types/research';
 
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { EditOutlined } from '@ant-design/icons-vue';
@@ -21,6 +15,7 @@ import {
   FormItem,
   Input,
   Modal,
+  Pagination,
   Result,
   Segmented,
   Skeleton,
@@ -45,6 +40,14 @@ const props = defineProps<{ kind: 'daily' | 'weekly' }>();
 const route = useRoute();
 const router = useRouter();
 const reviews = ref<ResearchReview[]>([]);
+const page = ref(1);
+const pageSize = ref(20);
+const pageSizeOptions = ['10', '20', '50', '100'];
+const results = useTemplateRef<HTMLDivElement>('results');
+const visibleReviews = computed(() => {
+  const start = (page.value - 1) * pageSize.value;
+  return reviews.value.slice(start, start + pageSize.value);
+});
 const selectedReview = ref<null | ResearchReview>(null);
 const drawerOpen = ref(false);
 const detailLoading = ref(false);
@@ -72,7 +75,7 @@ let refreshController: AbortController | undefined;
 
 function defaultDateFrom() {
   if (props.kind !== 'daily') return '';
-  return dayjs(currentTradingDate()).subtract(7, 'day').format('YYYY-MM-DD');
+  return dayjs(currentTradingDate()).subtract(1, 'month').format('YYYY-MM-DD');
 }
 
 function defaultDateTo() {
@@ -82,14 +85,14 @@ function defaultDateTo() {
 
 const kindLabel = computed(() => (props.kind === 'weekly' ? '周' : '日'));
 
-function cacheKey() {
-  return JSON.stringify({
-    dateFrom: dateFrom.value || '',
-    dateTo: dateTo.value || '',
-    kind: props.kind,
-    q: query.value || '',
-  });
+function changePage(nextPage: number, nextPageSize: number) {
+  page.value = nextPageSize === pageSize.value ? nextPage : 1;
+  pageSize.value = nextPageSize;
 }
+
+watch([page, pageSize], () => {
+  if (results.value) results.value.scrollTop = 0;
+});
 
 async function refresh() {
   refreshController?.abort();
@@ -112,7 +115,7 @@ async function refresh() {
       props.kind,
     );
     reviews.value = sortedReviews;
-    archiveCache.set(cacheKey(), sortedReviews);
+    page.value = 1;
     await router.replace({
       query: {
         dateFrom: dateFrom.value || undefined,
@@ -228,24 +231,19 @@ function removeReview() {
       drawerOpen.value = false;
       selectedReview.value = null;
       reviews.value = reviews.value.filter((item) => item.id !== review.id);
+      const lastPage = Math.max(1, Math.ceil(reviews.value.length / pageSize.value));
+      page.value = Math.min(page.value, lastPage);
     },
   });
 }
 
-onMounted(() => {
-  const cachedReviews = archiveCache.get(cacheKey());
-  if (cachedReviews) {
-    reviews.value = cachedReviews;
-    loading.value = false;
-    return;
-  }
-  void refresh();
-});
+onMounted(refresh);
 onBeforeUnmount(() => refreshController?.abort());
 </script>
 
 <template>
   <PageFrame
+    class="review-archive-page"
     :title="`${kindLabel}复盘归档`"
     :subtitle="`${reviews.length} 篇${kindLabel}度研究，支持按日期和关键词筛选。`"
   >
@@ -274,19 +272,19 @@ onBeforeUnmount(() => refreshController?.abort());
     </Card>
 
     <Card class="terminal-panel archive-panel" :bordered="false">
-      <Skeleton v-if="loading" active :paragraph="{ rows: 6 }" />
-      <Result v-else-if="error" status="error" title="读取复盘失败" :sub-title="error">
-        <template #extra><Button @click="refresh">重试</Button></template>
-      </Result>
-      <div v-else-if="reviews.length > 0" class="archive-table-wrap">
-        <table class="archive-table">
+      <div ref="results" class="archive-results">
+        <Skeleton v-if="loading" active :paragraph="{ rows: 6 }" />
+        <Result v-else-if="error" status="error" title="读取复盘失败" :sub-title="error">
+          <template #extra><Button @click="refresh">重试</Button></template>
+        </Result>
+        <table v-else-if="reviews.length > 0" class="archive-table">
           <thead>
             <tr>
               <th>标识</th><th>标题</th><th>日期</th><th>更新时间</th><th class="sr-only">操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in reviews" :key="item.id" @click="openReview(item)">
+            <tr v-for="item in visibleReviews" :key="item.id" @click="openReview(item)">
               <td><Tag>{{ item.slug }}</Tag></td>
               <td>{{ item.title }}</td>
               <td>{{ item.dateLabel }}</td>
@@ -295,12 +293,25 @@ onBeforeUnmount(() => refreshController?.abort());
             </tr>
           </tbody>
         </table>
+        <Empty v-else :description="`暂无${kindLabel}复盘数据`">
+          <Button type="primary" @click="router.push(`/research/edit/${kind}`)">
+            新建{{ kindLabel }}复盘
+          </Button>
+        </Empty>
       </div>
-      <Empty v-else :description="`暂无${kindLabel}复盘数据`">
-        <Button type="primary" @click="router.push(`/research/edit/${kind}`)">
-          新建{{ kindLabel }}复盘
-        </Button>
-      </Empty>
+      <nav class="archive-pagination" :aria-label="`${kindLabel}复盘分页`">
+        <Pagination
+          :current="page"
+          :disabled="loading || Boolean(error)"
+          :page-size="pageSize"
+          :page-size-options="pageSizeOptions"
+          :total="reviews.length"
+          responsive
+          show-less-items
+          show-size-changer
+          @change="changePage"
+        />
+      </nav>
     </Card>
 
     <Drawer

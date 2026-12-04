@@ -4,12 +4,6 @@ const routes: RouteRecordRaw[] = [
   {
     children: [
       {
-        component: () => import('#/views/research/overview.vue'),
-        meta: { icon: 'lucide:layout-dashboard', title: '复盘总览' },
-        name: 'ResearchOverview',
-        path: '/',
-      },
-      {
         component: () => import('#/views/research/daily.vue'),
         meta: { fullPathKey: false, icon: 'lucide:notebook-tabs', title: '日复盘' },
         name: 'DailyReviews',
@@ -55,7 +49,7 @@ const routes: RouteRecordRaw[] = [
     },
     name: 'Research',
     path: '/research-root',
-    redirect: '/',
+    redirect: '/research/daily',
   },
 ];
 

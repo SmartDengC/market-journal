@@ -61,6 +61,15 @@ function createRouterGuard(router: Router) {
       };
     }
 
+    if (to.path === '/') {
+      return {
+        hash: to.hash,
+        path: '/research/daily',
+        query: to.query,
+        replace: true,
+      };
+    }
+
     const accessStore = useAccessStore();
     // 首次访问，生成可访问路由和菜单
     if (!accessStore.isAccessChecked) {
