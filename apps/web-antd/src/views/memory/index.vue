@@ -8,7 +8,6 @@ import { EditOutlined, PushpinOutlined } from '@ant-design/icons-vue';
 import {
   Button,
   DatePicker,
-  Drawer,
   Empty,
   Image,
   Input,
@@ -32,6 +31,7 @@ import {
 } from '#/api';
 import MarkdownDocument from '#/components/markdown-document.vue';
 import PageFrame from '#/components/page-frame.vue';
+import { confirmDiscardChanges } from '#/lib/confirm-discard-changes';
 import { currentTradingDate, errorMessage, formatTradingDateTime } from '#/lib/trading';
 
 const route = useRoute();
@@ -51,7 +51,7 @@ const loading = ref(true);
 const error = ref('');
 const selectedMemoId = ref('');
 const selectedMemo = ref<Memo | null>(null);
-const detailDrawerOpen = ref(false);
+const detailOpen = ref(false);
 const editOpen = ref(false);
 const detailModel = reactive({ text: '' });
 const detailInitialText = ref('');
@@ -165,7 +165,7 @@ function onDetailFiles(fileList: File[]) {
 
 async function openMemo(id: string) {
   selectedMemoId.value = id;
-  detailDrawerOpen.value = true;
+  detailOpen.value = true;
   editOpen.value = false;
   selectedMemo.value = null;
   detailModel.text = '';
@@ -187,16 +187,16 @@ async function openMemo(id: string) {
 }
 
 function closeMemo() {
-  detailDrawerOpen.value = false;
+  detailOpen.value = false;
 }
 
-function closeEditor() {
-  if (detailDirty.value && !window.confirm('Memo 还有未保存的修改，确定关闭吗？')) return;
+async function closeEditor() {
+  if (detailDirty.value && !(await confirmDiscardChanges('Memo 还有未保存的修改，确定关闭吗？'))) return;
   editOpen.value = false;
 }
 
 function editMemo() {
-  detailDrawerOpen.value = false;
+  detailOpen.value = false;
   editOpen.value = true;
 }
 
@@ -239,7 +239,7 @@ async function saveMemo() {
     detailFiles.value = [];
     message.success('Memo 已保存');
     editOpen.value = false;
-    detailDrawerOpen.value = true;
+    detailOpen.value = true;
     await load(page.value);
   } catch (error_) {
     detailError.value = errorMessage(error_) || '保存 Memo 失败';
@@ -279,6 +279,7 @@ async function toggleMemoPin() {
 function removeMemo() {
   if (!selectedMemo.value) return;
   Modal.confirm({
+    centered: true,
     cancelText: '取消',
     content: '删除后 Memo 和附件都无法恢复，请确认。',
     okButtonProps: { danger: true },
@@ -288,7 +289,7 @@ function removeMemo() {
       await deleteMemo(selectedMemo.value!.id);
       message.success('Memo 已删除');
       editOpen.value = false;
-      detailDrawerOpen.value = false;
+      detailOpen.value = false;
       clearMemo();
       await load(page.value);
     },
@@ -374,31 +375,34 @@ onBeforeUnmount(() => controller?.abort());
       <p v-if="total > 0 && !hasMore" class="memory-end">已显示全部记录</p>
     </section>
 
-    <Drawer
-      :open="detailDrawerOpen"
-      width="min(52rem, 96vw)"
-      placement="right"
+    <Modal
+      :open="detailOpen"
+      centered
+      :footer="null"
+      wrap-class-name="business-modal"
+      width="min(76rem, 96vw)"
       :destroy-on-close="true"
       @cancel="closeMemo"
-      @close="closeMemo"
     >
-      <template #title v-if="selectedMemo">
-        <div class="detail-title">
-          <span>MEMO · {{ formatTradingDateTime(selectedMemo.createdAt) }}</span>
-          <strong>Memo 详情</strong>
+      <template #title>
+        <div v-if="selectedMemo" class="business-modal-heading">
+          <div class="detail-title">
+            <span>MEMO · {{ formatTradingDateTime(selectedMemo.createdAt) }}</span>
+            <strong>Memo 详情</strong>
+          </div>
+          <div class="business-modal-actions">
+            <Button
+              class="memo-pin-button"
+              :loading="detailSaving"
+              @click="toggleMemoPin"
+            >
+              <PushpinOutlined />{{ selectedMemo.pinned ? '取消固定' : '固定' }}
+            </Button>
+            <Button type="primary" @click="editMemo"><EditOutlined />编辑</Button>
+            <Button danger @click="removeMemo">删除</Button>
+          </div>
         </div>
-      </template>
-
-      <template #extra v-if="selectedMemo">
-        <Button
-          class="memo-pin-button"
-          :loading="detailSaving"
-          @click="toggleMemoPin"
-        >
-          <PushpinOutlined />{{ selectedMemo.pinned ? '取消固定' : '固定' }}
-        </Button>
-        <Button type="primary" @click="editMemo"><EditOutlined />编辑</Button>
-        <Button danger @click="removeMemo">删除</Button>
+        <span v-else>Memo 详情</span>
       </template>
 
       <Skeleton v-if="detailLoading" active :paragraph="{ rows: 8 }" />
@@ -410,7 +414,7 @@ onBeforeUnmount(() => controller?.abort());
       >
         <template #extra><Button @click="openMemo(selectedMemoId)">重试</Button></template>
       </Result>
-      <div v-else-if="selectedMemo" class="memo-detail-drawer">
+      <div v-else-if="selectedMemo" class="memo-detail-content">
         <section class="market-panel memo-content-panel">
           <div class="page-kicker">MEMO CONTENT</div>
           <MarkdownDocument :markdown="selectedMemo.text" />
@@ -437,15 +441,14 @@ onBeforeUnmount(() => controller?.abort());
           </div>
         </section>
       </div>
-    </Drawer>
+    </Modal>
 
     <Modal
       :open="editOpen"
       centered
       width="min(46rem, 94vw)"
       :destroy-on-close="true"
-      :footer="null"
-      wrap-class-name="memo-detail-modal"
+      wrap-class-name="business-modal"
       @cancel="closeEditor"
     >
       <template #title>
@@ -509,11 +512,13 @@ onBeforeUnmount(() => controller?.abort());
             <Button type="link" :href="apiUrl(attachment.accessUrl)" target="_blank">打开</Button>
           </div>
         </div>
-        <div class="memo-modal-actions">
+      </div>
+      <template #footer>
+        <div v-if="selectedMemo" class="memo-modal-actions">
           <Button @click="closeEditor">关闭</Button>
           <Button type="primary" :loading="detailSaving" @click="saveMemo">保存</Button>
         </div>
-      </div>
+      </template>
     </Modal>
   </PageFrame>
 </template>

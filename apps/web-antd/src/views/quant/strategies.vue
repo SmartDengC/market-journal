@@ -7,19 +7,19 @@ import type {
   QuantStrategyListItem,
 } from '#/types/quant';
 
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 
 import { PlusOutlined } from '@ant-design/icons-vue';
 import {
   Alert,
   Button,
-  Drawer,
   Empty,
   Form,
   FormItem,
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Skeleton,
   Tag,
 } from 'ant-design-vue';
@@ -46,12 +46,31 @@ const status = ref('');
 const statusTone = ref<'error' | 'success'>('success');
 const query = ref('');
 
+watch(query, () => { page.value = 1; });
+
 const filteredStrategies = computed(() => {
   const value = query.value.trim().toLowerCase();
   if (!value) return strategies.value;
   return strategies.value.filter((item) =>
     [item.name, item.fileName, item.summary].some((field) => field.toLowerCase().includes(value)),
   );
+});
+
+const page = ref(1);
+const pageSize = ref(20);
+const pageSizeOptions = ['10', '20', '50', '100'];
+const visibleStrategies = computed(() => {
+  const start = (page.value - 1) * pageSize.value;
+  return filteredStrategies.value.slice(start, start + pageSize.value);
+});
+
+function changePage(nextPage: number, nextPageSize: number) {
+  page.value = nextPageSize === pageSize.value ? nextPage : 1;
+  pageSize.value = nextPageSize;
+}
+
+watch([page, pageSize], () => {
+  page.value = Math.min(page.value, Math.max(1, Math.ceil(filteredStrategies.value.length / pageSize.value)));
 });
 
 const highlightedSource = computed(() => highlightPython(detail.value?.sourceCode ?? ''));
@@ -180,6 +199,7 @@ async function openDetail(id: string) {
 
 function removeStrategy(item: QuantStrategy | QuantStrategyListItem) {
   Modal.confirm({
+    centered: true,
     cancelText: '取消',
     content: `删除“${item.name}”会同时删除其全部回测记录，且不可恢复。`,
     okButtonProps: { danger: true },
@@ -279,6 +299,7 @@ async function saveBacktest() {
 
 function removeBacktest(item: QuantBacktest) {
   Modal.confirm({
+    centered: true,
     cancelText: '取消',
     content: '删除后这条回测记录无法恢复。',
     okButtonProps: { danger: true },
@@ -339,7 +360,7 @@ onMounted(load);
         <table class="ledger-table quant-table">
           <thead><tr><th>策略</th><th>周期</th><th>类型</th><th>摘要</th><th>最近回测</th><th>更新时间</th><th>操作</th></tr></thead>
           <tbody>
-            <tr v-for="item in filteredStrategies" :key="item.id">
+            <tr v-for="item in visibleStrategies" :key="item.id">
               <td><button class="table-link" :data-testid="`strategy-detail-${item.id}`" @click="openDetail(item.id)">{{ item.name }}</button><small>{{ item.fileName }}</small></td>
               <td>{{ item.timeframe }}</td>
               <td><Tag :color="item.isExample ? 'gold' : 'green'">{{ item.isExample ? '示例' : '策略' }}</Tag></td>
@@ -352,11 +373,42 @@ onMounted(load);
         </table>
       </div>
       <Empty v-else description="暂无量化策略" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
+      <nav v-if="filteredStrategies.length > pageSize" class="ledger-pagination" aria-label="策略分页">
+        <Pagination
+          :current="page"
+          :page-size="pageSize"
+          :page-size-options="pageSizeOptions"
+          :total="filteredStrategies.length"
+          responsive
+          show-less-items
+          show-size-changer
+          @change="changePage"
+        />
+      </nav>
     </section>
 
-    <Drawer v-model:open="detailOpen" width="min(66rem, 96vw)" :destroy-on-close="true">
-      <template #title><div v-if="detail" class="detail-title"><span>QUANT STRATEGY · {{ detail.fileName }}</span><strong>{{ detail.name }}</strong></div><span v-else>策略详情</span></template>
-      <template #extra v-if="detail"><Button @click="openEditStrategy(detail)">编辑</Button><Button danger @click="removeStrategy(detail)">删除</Button></template>
+    <Modal
+      v-model:open="detailOpen"
+      centered
+      :footer="null"
+      :keyboard="!strategyModalOpen && !backtestModalOpen"
+      wrap-class-name="business-modal"
+      width="min(76rem, 96vw)"
+      :destroy-on-close="true"
+    >
+      <template #title>
+        <div v-if="detail" class="business-modal-heading">
+          <div class="detail-title">
+            <span>QUANT STRATEGY · {{ detail.fileName }}</span>
+            <strong>{{ detail.name }}</strong>
+          </div>
+          <div class="business-modal-actions">
+            <Button @click="openEditStrategy(detail)">编辑</Button>
+            <Button danger @click="removeStrategy(detail)">删除</Button>
+          </div>
+        </div>
+        <span v-else>策略详情</span>
+      </template>
       <Skeleton v-if="detailLoading" active :paragraph="{ rows: 12 }" />
       <div v-else-if="detail" class="quant-detail">
         <section class="market-panel quant-meta"><Tag :color="detail.isExample ? 'gold' : 'green'">{{ detail.isExample ? '示例策略' : '实盘策略快照' }}</Tag><Tag>周期 {{ detail.timeframe }}</Tag><Tag>版本 {{ detail.version }}</Tag><span class="muted">更新于 {{ formatDate(detail.updatedAt) }}</span></section>
@@ -368,13 +420,13 @@ onMounted(load);
         </section>
         <section class="market-panel"><div class="quant-section-heading"><div><div class="page-kicker">BACKTEST LOG</div><h3>回测记录</h3></div><Button type="primary" @click="openCreateBacktest">新增回测</Button></div><div v-if="detail.backtests.length > 0" class="ledger-table-wrap"><table class="ledger-table quant-table"><thead><tr><th>运行时间</th><th>区间 / 交易对</th><th>交易次数</th><th>收益率</th><th>胜率</th><th>最大回撤</th><th>盈利因子</th><th>操作</th></tr></thead><tbody><tr v-for="item in detail.backtests" :key="item.id"><td>{{ formatDate(item.runAt) }}</td><td>{{ item.timerange }}<small>{{ item.pairs }} · {{ item.timeframe }}</small></td><td>{{ item.tradeCount ?? '—' }}</td><td>{{ formatPercent(item.totalReturn) }}</td><td>{{ formatPercent(item.winRate) }}</td><td>{{ formatPercent(item.maxDrawdown) }}</td><td>{{ item.profitFactor ?? '—' }}</td><td class="quant-actions"><Button size="small" @click="openEditBacktest(item)">编辑</Button><Button size="small" danger @click="removeBacktest(item)">删除</Button></td></tr></tbody></table></div><Empty v-else description="暂无手工回测记录" :image="Empty.PRESENTED_IMAGE_SIMPLE" /></section>
       </div>
-    </Drawer>
+    </Modal>
 
-    <Modal v-model:open="strategyModalOpen" :title="editingStrategy ? '编辑量化策略' : '新建量化策略'" :confirm-loading="strategySaving" width="min(58rem, 94vw)" @ok="saveStrategy">
+    <Modal v-model:open="strategyModalOpen" centered wrap-class-name="business-modal" :title="editingStrategy ? '编辑量化策略' : '新建量化策略'" :confirm-loading="strategySaving" width="min(58rem, 94vw)" @ok="saveStrategy">
       <Form layout="vertical" class="quant-form"><FormItem label="策略名"><Input v-model:value="strategyForm.name" placeholder="例如 FirstStrategy" /></FormItem><FormItem label="原文件名"><Input v-model:value="strategyForm.fileName" placeholder="例如 FirstStrategy.py" /></FormItem><FormItem label="周期"><Input v-model:value="strategyForm.timeframe" placeholder="例如 5m" /></FormItem><FormItem label="摘要"><Input.TextArea v-model:value="strategyForm.summary" :rows="2" /></FormItem><FormItem label="结构化讲解 Markdown"><Input.TextArea v-model:value="strategyForm.explanation" :rows="8" /></FormItem><FormItem label="Python 源码"><Input.TextArea v-model:value="strategyForm.sourceCode" :rows="12" /></FormItem><label class="quant-checkbox"><input v-model="strategyForm.isExample" type="checkbox" /> 标记为示例策略</label></Form>
     </Modal>
 
-    <Modal v-model:open="backtestModalOpen" :title="editingBacktest ? '编辑回测记录' : '新增回测记录'" :confirm-loading="backtestSaving" width="min(48rem, 94vw)" @ok="saveBacktest">
+    <Modal v-model:open="backtestModalOpen" centered wrap-class-name="business-modal" :title="editingBacktest ? '编辑回测记录' : '新增回测记录'" :confirm-loading="backtestSaving" width="min(48rem, 94vw)" @ok="saveBacktest">
       <Form layout="vertical" class="quant-form"><FormItem label="运行时间"><Input v-model:value="backtestForm.runAt" type="datetime-local" /></FormItem><FormItem label="测试区间"><Input v-model:value="backtestForm.timerange" placeholder="例如 20250101-20260101" /></FormItem><FormItem label="交易对"><Input v-model:value="backtestForm.pairs" placeholder="例如 BTC/USDT, ETH/USDT" /></FormItem><FormItem label="周期"><Input v-model:value="backtestForm.timeframe" /></FormItem><div class="quant-form-grid"><FormItem label="交易次数"><InputNumber v-model:value="backtestForm.tradeCount" :min="0" style="width: 100%;" /></FormItem><FormItem label="总收益率 (%)"><Input v-model:value="backtestForm.totalReturn" placeholder="可留空，例如 12.5" /></FormItem><FormItem label="胜率 (%)"><Input v-model:value="backtestForm.winRate" placeholder="可留空，例如 55" /></FormItem><FormItem label="最大回撤 (%)"><Input v-model:value="backtestForm.maxDrawdown" placeholder="可留空，例如 8.2" /></FormItem><FormItem label="盈利因子"><Input v-model:value="backtestForm.profitFactor" placeholder="可留空，例如 1.35" /></FormItem></div><FormItem label="备注"><Input.TextArea v-model:value="backtestForm.notes" :rows="3" /></FormItem></Form>
     </Modal>
   </PageFrame>

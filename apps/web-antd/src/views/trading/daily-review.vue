@@ -19,6 +19,7 @@ import {
 
 import { getDailyReview, saveDailyReview } from '#/api';
 import PageFrame from '#/components/page-frame.vue';
+import { confirmDiscardChanges } from '#/lib/confirm-discard-changes';
 import {
   errorMessage,
   formatMoney,
@@ -160,7 +161,9 @@ onMounted(() => {
   void load();
 });
 onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload));
-onBeforeRouteLeave(() => !dirty.value || window.confirm('日复盘还有未保存的修改，确定离开吗？'));
+onBeforeRouteLeave(
+  () => !dirty.value || confirmDiscardChanges('日复盘还有未保存的修改，确定离开吗？'),
+);
 </script>
 
 <template>

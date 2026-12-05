@@ -73,6 +73,7 @@ import {
   updateTrade,
   uploadTradeAttachments,
 } from '#/api';
+import { confirmDiscardChanges } from '#/lib/confirm-discard-changes';
 import {
   blankTrade,
   errorMessage,
@@ -285,8 +286,8 @@ watch(
   },
 );
 
-function requestClose() {
-  if (dirty.value && !window.confirm('这笔交易还有未保存的修改，确定关闭吗？')) return;
+async function requestClose() {
+  if (dirty.value && !(await confirmDiscardChanges('这笔交易还有未保存的修改，确定关闭吗？'))) return;
   emit('close');
 }
 
@@ -438,13 +439,15 @@ function warnBeforeUnload(event: BeforeUnloadEvent) {
 onMounted(() => window.addEventListener('beforeunload', warnBeforeUnload));
 onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload));
 onBeforeRouteLeave(
-  () => !dirty.value || window.confirm('这笔交易还有未保存的修改，确定离开吗？'),
+  () => !dirty.value || confirmDiscardChanges('这笔交易还有未保存的修改，确定离开吗？'),
 );
 </script>
 
 <template>
   <Modal
     :open="open"
+    centered
+    wrap-class-name="business-modal"
     :title="trade ? '编辑交易记录' : cloneSource ? '复制交易记录' : '记录一笔交易'"
     width="min(72rem, 96vw)"
     :confirm-loading="saving"

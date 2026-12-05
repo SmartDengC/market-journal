@@ -19,7 +19,7 @@ import {
 
 import { exportUrl, getTrade, isCanceledRequest, listTrades } from '#/api';
 import PageFrame from '#/components/page-frame.vue';
-import TradeDetailDrawer from '#/components/trade-detail-drawer.vue';
+import TradeDetailModal from '#/components/trade-detail-modal.vue';
 import TradeFormModal from '#/components/trade-form-modal.vue';
 import {
   errorMessage,
@@ -29,22 +29,21 @@ import {
   sideLabel,
   statusLabel,
 } from '#/lib/trading';
-import { getDefaultTradingDateRange } from '#/shared/trading-date-range';
 
 const route = useRoute();
 const router = useRouter();
-const defaults = getDefaultTradingDateRange();
 const filters = reactive({
-  from: typeof route.query.from === 'string' ? route.query.from : defaults.from,
+  from: typeof route.query.from === 'string' ? route.query.from : '',
   grade: typeof route.query.grade === 'string' ? route.query.grade : '',
   outcome: typeof route.query.outcome === 'string' ? route.query.outcome : '',
   query: typeof route.query.q === 'string' ? route.query.q : '',
   status: typeof route.query.status === 'string' ? route.query.status : '',
-  to: typeof route.query.to === 'string' ? route.query.to : defaults.to,
+  to: typeof route.query.to === 'string' ? route.query.to : '',
 });
 const searchInput = ref(filters.query);
 const page = ref(typeof route.query.page === 'string' ? Math.max(1, Number(route.query.page) || 1) : 1);
-const pageSize = ref(50);
+const pageSize = ref(20);
+const pageSizeOptions = ['10', '20', '50', '100'];
 const data = ref<null | TradeListResponse>(null);
 const loading = ref(true);
 const failure = ref('');
@@ -120,7 +119,12 @@ async function applyFilters() {
   await load();
 }
 
-watch(page, () => {
+function changePage(nextPage: number, nextPageSize: number) {
+  page.value = nextPageSize === pageSize.value ? nextPage : 1;
+  pageSize.value = nextPageSize;
+}
+
+watch([page, pageSize], () => {
   syncRouteQuery();
   void load();
 });
@@ -211,11 +215,23 @@ onBeforeUnmount(() => {
         </table>
       </div>
       <Empty v-if="!data?.trades.length" description="没有匹配的交易记录" :image="Empty.PRESENTED_IMAGE_SIMPLE" />
-      <Pagination v-if="data && data.totalPages > 1" v-model:current="page" :page-size="data.pageSize" :total="data.total" :show-size-changer="false" show-less-items />
+      <nav v-if="data && data.totalPages > 1" class="ledger-pagination" aria-label="交易记录分页">
+        <Pagination
+          :current="page"
+          :disabled="loading"
+          :page-size="pageSize"
+          :page-size-options="pageSizeOptions"
+          :total="data.total"
+          responsive
+          show-less-items
+          show-size-changer
+          @change="changePage"
+        />
+      </nav>
     </section>
     </PageFrame>
 
     <TradeFormModal :open="formOpen" :trade="editingTrade" :clone-source="cloneSource" @close="formOpen = false" @saved="reload" />
-    <TradeDetailDrawer :trade="selectedTrade" @close="selectTrade(null)" @edit="editTrade" @deleted="reload" @refresh="load" @updated="selectedTrade = $event" />
+    <TradeDetailModal :trade="selectedTrade" @close="selectTrade(null)" @edit="editTrade" @deleted="reload" @refresh="load" @updated="selectedTrade = $event" />
   </div>
 </template>

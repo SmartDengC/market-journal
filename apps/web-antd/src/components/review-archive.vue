@@ -9,7 +9,6 @@ import {
   Button,
   Card,
   DatePicker,
-  Drawer,
   Empty,
   Form,
   FormItem,
@@ -22,7 +21,6 @@ import {
   Tag,
   Textarea,
 } from 'ant-design-vue';
-import dayjs from 'dayjs';
 
 import {
   deleteResearchReview,
@@ -33,8 +31,9 @@ import {
 } from '#/api';
 import MarkdownDocument from '#/components/markdown-document.vue';
 import PageFrame from '#/components/page-frame.vue';
+import { confirmDiscardChanges } from '#/lib/confirm-discard-changes';
 import { sortResearchReviewsByArchiveIdentifier } from '#/lib/reviews';
-import { currentTradingDate, errorMessage, formatTradingDateTime } from '#/lib/trading';
+import { errorMessage, formatTradingDateTime } from '#/lib/trading';
 
 const props = defineProps<{ kind: 'daily' | 'weekly' }>();
 const route = useRoute();
@@ -49,7 +48,7 @@ const visibleReviews = computed(() => {
   return reviews.value.slice(start, start + pageSize.value);
 });
 const selectedReview = ref<null | ResearchReview>(null);
-const drawerOpen = ref(false);
+const detailOpen = ref(false);
 const detailLoading = ref(false);
 const detailError = ref('');
 const editorOpen = ref(false);
@@ -74,13 +73,11 @@ const dateTo = ref(
 let refreshController: AbortController | undefined;
 
 function defaultDateFrom() {
-  if (props.kind !== 'daily') return '';
-  return dayjs(currentTradingDate()).subtract(1, 'month').format('YYYY-MM-DD');
+  return '';
 }
 
 function defaultDateTo() {
-  if (props.kind !== 'daily') return '';
-  return currentTradingDate();
+  return '';
 }
 
 const kindLabel = computed(() => (props.kind === 'weekly' ? '周' : '日'));
@@ -135,7 +132,7 @@ async function refresh() {
 
 async function openReview(review: ResearchReview) {
   selectedReview.value = review;
-  drawerOpen.value = true;
+  detailOpen.value = true;
   detailLoading.value = true;
   detailError.value = '';
   try {
@@ -168,7 +165,7 @@ function isValidIsoDate(value: string) {
 
 function openEditor() {
   if (!selectedReview.value) return;
-  drawerOpen.value = false;
+  detailOpen.value = false;
   editorModel.value = {
     content: selectedReview.value.content,
     dateLabel: selectedReview.value.dateLabel,
@@ -180,8 +177,8 @@ function openEditor() {
   editorOpen.value = true;
 }
 
-function closeEditor() {
-  if (editorDirty.value && !window.confirm('复盘还有未保存的修改，确定关闭吗？')) return;
+async function closeEditor() {
+  if (editorDirty.value && !(await confirmDiscardChanges('复盘还有未保存的修改，确定关闭吗？'))) return;
   editorOpen.value = false;
 }
 
@@ -208,7 +205,7 @@ async function saveEditor() {
     selectedReview.value = updated;
     reviews.value = reviews.value.map((item) => (item.id === updated.id ? updated : item));
     editorOpen.value = false;
-    drawerOpen.value = true;
+    detailOpen.value = true;
   } catch (error_) {
     editorError.value = errorMessage(error_);
   } finally {
@@ -220,6 +217,7 @@ function removeReview() {
   const review = selectedReview.value;
   if (!review) return;
   Modal.confirm({
+    centered: true,
     cancelText: '取消',
     content: '删除后无法从界面恢复，请确认这份复盘已经不再需要。',
     okButtonProps: { danger: true },
@@ -228,7 +226,7 @@ function removeReview() {
     async onOk() {
       await deleteResearchReview(review.kind, review.slug);
       editorOpen.value = false;
-      drawerOpen.value = false;
+      detailOpen.value = false;
       selectedReview.value = null;
       reviews.value = reviews.value.filter((item) => item.id !== review.id);
       const lastPage = Math.max(1, Math.ceil(reviews.value.length / pageSize.value));
@@ -314,20 +312,22 @@ onBeforeUnmount(() => refreshController?.abort());
       </nav>
     </Card>
 
-    <Drawer
-      v-model:open="drawerOpen"
-      placement="right"
-      width="min(52rem, 96vw)"
+    <Modal
+      v-model:open="detailOpen"
+      centered
+      :footer="null"
+      wrap-class-name="business-modal"
+      width="min(76rem, 96vw)"
       :destroy-on-close="true"
     >
       <template v-if="selectedReview" #title>
-        <div class="detail-title">
-          <span>{{ selectedReview.kind === 'weekly' ? '周复盘' : '日复盘' }} · {{ selectedReview.dateLabel }}</span>
-          <strong>{{ selectedReview.title }}</strong>
+        <div class="business-modal-heading">
+          <div class="detail-title">
+            <span>{{ selectedReview.kind === 'weekly' ? '周复盘' : '日复盘' }} · {{ selectedReview.dateLabel }}</span>
+            <strong>{{ selectedReview.title }}</strong>
+          </div>
+          <Button type="primary" @click="openEditor"><EditOutlined />编辑</Button>
         </div>
-      </template>
-      <template v-if="selectedReview" #extra>
-        <Button type="primary" @click="openEditor"><EditOutlined />编辑</Button>
       </template>
 
       <Skeleton v-if="detailLoading" active :paragraph="{ rows: 12 }" />
@@ -335,10 +335,10 @@ onBeforeUnmount(() => refreshController?.abort());
         <template #extra><Button @click="selectedReview && openReview(selectedReview)">重试</Button></template>
       </Result>
       <MarkdownDocument v-else-if="selectedReview" full-width-tables :markdown="selectedReview.content" />
-    </Drawer>
+    </Modal>
 
     <Modal
-      v-model:open="editorOpen"
+      :open="editorOpen"
       centered
       width="min(58rem, 94vw)"
       wrap-class-name="research-edit-modal"

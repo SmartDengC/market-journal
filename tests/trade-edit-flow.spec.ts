@@ -140,14 +140,14 @@ async function openEditModal() {
   await wrapper.find('.symbol-link').trigger('click');
   await flushPromises();
 
-  const editButton = document.body.querySelector('.ant-drawer-extra button');
+  const editButton = document.body.querySelector('.business-modal-heading button');
   expect(editButton?.textContent).toContain('编辑');
   clickElement(editButton!);
   await flushPromises();
   return wrapper;
 }
 
-describe('trade detail drawer edit flow', () => {
+describe('trade detail dialog edit flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.innerHTML = '';

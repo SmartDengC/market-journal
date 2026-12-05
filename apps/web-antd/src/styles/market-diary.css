@@ -628,7 +628,7 @@ button:active {
   gap: 1rem;
 }
 
-.memo-detail-drawer {
+.memo-detail-content {
   display: grid;
   gap: 1rem;
 }
@@ -709,14 +709,14 @@ button:active {
 
 .research-edit-modal .ant-modal {
   max-width: calc(100vw - 2rem);
-  max-height: calc(100vh - 2rem);
+  margin-block: 0;
   padding-bottom: 0;
 }
 
 .research-edit-modal .ant-modal-content {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
   overflow: hidden;
 }
 
@@ -773,8 +773,46 @@ button:active {
   margin-right: auto;
 }
 
-.memo-detail-modal .ant-modal {
+.business-modal .ant-modal {
   max-width: calc(100vw - 2rem);
+  margin-block: 0;
+}
+
+.business-modal .ant-modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2rem);
+}
+
+.business-modal .ant-modal-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.business-modal :is(.ant-modal-header, .ant-modal-footer) {
+  flex-shrink: 0;
+}
+
+.business-modal .ant-modal-header {
+  padding-inline-end: 2rem;
+}
+
+.business-modal-heading,
+.business-modal-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.business-modal-heading {
+  justify-content: space-between;
+}
+
+.business-modal-heading .detail-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .memo-unsaved-modal .ant-modal {
@@ -1058,11 +1096,17 @@ button:active {
 }
 
 .ledger-filters > :first-child { min-width: 14rem; }
-.ledger-panel { overflow: hidden; }
+.ledger-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
 .ledger-summary { align-items: baseline; display: flex; gap: 0.4rem; margin-bottom: 0.7rem; }
 .ledger-summary strong { font-size: 1.4rem; }
 .ledger-summary span { color: var(--md-muted); font-size: 0.75rem; }
-.ledger-table-wrap { overflow-x: auto; }
+.ledger-table-wrap { flex: 1; min-height: 0; overflow: auto; overflow-x: auto; }
 
 .ledger-table {
   border-collapse: collapse;
@@ -1098,6 +1142,27 @@ button:active {
 .symbol-link small,
 .cell-subtitle { color: var(--md-muted); display: block; font-size: 0.7rem; }
 .ledger-panel .ant-pagination { margin-top: 1rem; }
+.ledger-pagination {
+  border-top: 1px solid var(--md-border);
+  flex: none;
+  padding-top: 0.75rem;
+}
+.view-root {
+  display: flex;
+  flex-direction: column;
+  height: var(--vben-content-height, 100dvh);
+}
+
+.view-root > .page-frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.view-root > .page-frame > .page-header { flex: none; }
+
+.ledger-pagination .ant-pagination .ant-pagination-options { display: inline-block; }
 
 .review-archive-page {
   display: flex;

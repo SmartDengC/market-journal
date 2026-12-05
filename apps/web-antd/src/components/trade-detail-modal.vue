@@ -15,11 +15,10 @@ import {
   Button,
   Descriptions,
   DescriptionsItem,
-  Drawer,
   Empty,
   Image,
   message,
-  Popconfirm,
+  Modal,
   Space,
   Tag,
 } from 'ant-design-vue';
@@ -91,12 +90,18 @@ function setCover(id: string) {
   );
 }
 
-function removeAttachment(id: string) {
+function confirmRemoveAttachment(id: string) {
   const trade = props.trade;
   if (!trade) return;
-  return runAttachmentAction('remove', () =>
-    deleteAttachment(trade.id, id),
-  );
+  Modal.confirm({
+    centered: true,
+    title: '确定删除这张截图吗？',
+    okText: '删除',
+    okButtonProps: { danger: true },
+    cancelText: '取消',
+    autoFocusButton: 'cancel',
+    onOk: () => runAttachmentAction('remove', () => deleteAttachment(trade.id, id)),
+  });
 }
 
 function moveAttachment(index: number, direction: -1 | 1) {
@@ -129,27 +134,40 @@ async function removeTrade() {
     deleting.value = false;
   }
 }
+
+function confirmRemoveTrade() {
+  Modal.confirm({
+    centered: true,
+    title: '确定将这笔交易移入回收状态吗？',
+    okText: '确定',
+    okButtonProps: { danger: true },
+    cancelText: '取消',
+    autoFocusButton: 'cancel',
+    onOk: removeTrade,
+  });
+}
 </script>
 
 <template>
-  <Drawer
+  <Modal
     :open="Boolean(trade)"
-    width="min(52rem, 96vw)"
-    placement="right"
+    centered
+    :footer="null"
+    wrap-class-name="business-modal"
+    width="min(76rem, 96vw)"
     :destroy-on-close="true"
-    @close="emit('close')"
+    @cancel="emit('close')"
   >
     <template v-if="trade" #title>
-      <div class="detail-title">
-        <span>{{ marketLabel(trade.market) }} · {{ formatTradingDate(trade.tradeDate) }}</span>
-        <strong>{{ trade.symbol }} <small>{{ trade.instrumentCode }}</small></strong>
+      <div class="business-modal-heading">
+        <div class="detail-title">
+          <span>{{ marketLabel(trade.market) }} · {{ formatTradingDate(trade.tradeDate) }}</span>
+          <strong>{{ trade.symbol }} <small>{{ trade.instrumentCode }}</small></strong>
+        </div>
+        <Button type="primary" @click="emit('edit', trade)">
+          <EditOutlined />编辑
+        </Button>
       </div>
-    </template>
-
-    <template v-if="trade" #extra>
-      <Button type="primary" @click="emit('edit', trade)">
-        <EditOutlined />编辑
-      </Button>
     </template>
 
     <div v-if="trade" class="trade-detail">
@@ -230,9 +248,7 @@ async function removeTrade() {
                   <Button v-if="index > 0" size="small" aria-label="前移截图" :disabled="Boolean(attachmentAction)" @click="moveAttachment(index, -1)"><ArrowLeftOutlined /></Button>
                   <Button v-if="index < trade.attachments.length - 1" size="small" aria-label="后移截图" :disabled="Boolean(attachmentAction)" @click="moveAttachment(index, 1)"><ArrowRightOutlined /></Button>
                   <Button v-if="!item.isCover" size="small" :disabled="Boolean(attachmentAction)" @click="setCover(item.id)"><StarOutlined />封面</Button>
-                  <Popconfirm title="确定删除这张截图吗？" @confirm="removeAttachment(item.id)">
-                    <Button size="small" danger :disabled="Boolean(attachmentAction)"><DeleteOutlined /></Button>
-                  </Popconfirm>
+                  <Button size="small" danger aria-label="删除截图" :disabled="Boolean(attachmentAction)" @click="confirmRemoveAttachment(item.id)"><DeleteOutlined /></Button>
                 </Space>
               </figcaption>
             </figure>
@@ -243,10 +259,8 @@ async function removeTrade() {
 
       <Alert v-if="error" type="error" show-icon :message="error" />
       <div class="danger-zone">
-        <Popconfirm title="确定将这笔交易移入回收状态吗？" @confirm="removeTrade">
-          <Button danger :loading="deleting"><DeleteOutlined />移入回收状态</Button>
-        </Popconfirm>
+        <Button danger :loading="deleting" @click="confirmRemoveTrade"><DeleteOutlined />移入回收状态</Button>
       </div>
     </div>
-  </Drawer>
+  </Modal>
 </template>

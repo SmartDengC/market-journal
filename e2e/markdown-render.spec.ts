@@ -114,19 +114,19 @@ test.describe('markdown document rendering', () => {
       await page.route(`**/api/reviews/${kind}/${review.slug}`, (route) => route.fulfill({ json: fixture }));
       await page.goto(`/research/${kind}?dateFrom=2026-08-26&dateTo=2026-08-26`);
       await page.getByRole('button', { name: '阅读', exact: true }).click();
-      const drawer = page.locator('.ant-drawer');
-      await expect(drawer.locator('mark')).toHaveText(['激光产业', '美国中期选举11月3日举行']);
-      await expect(drawer.locator('sub')).toHaveText('2');
-      await expect(drawer.locator('input[type="checkbox"][disabled]')).toHaveCount(2);
-      await expect(drawer.locator('table')).toHaveCount(2);
-      await expect(drawer.locator('td').last()).toHaveCSS('text-align', 'right');
-      await expect(drawer.locator('.ant-drawer-content')).toBeInViewport({ ratio: 1 });
-      await expectFullWidthTables(drawer.locator('.markdown-document'));
-      await expect(drawer.locator('s')).toHaveText('删除');
-      await expect(drawer.locator('.markdown-document [style], .markdown-document [onclick], .markdown-document script, .markdown-document a[href^="javascript:"]')).toHaveCount(0);
-      await expect(drawer.getByRole('link', { name: '外链', exact: true })).toHaveAttribute('target', '_blank');
+      const detail = page.getByRole('dialog', { name: /多市场复盘/ });
+      await expect(detail.locator('mark')).toHaveText(['激光产业', '美国中期选举11月3日举行']);
+      await expect(detail.locator('sub')).toHaveText('2');
+      await expect(detail.locator('input[type="checkbox"][disabled]')).toHaveCount(2);
+      await expect(detail.locator('table')).toHaveCount(2);
+      await expect(detail.locator('td').last()).toHaveCSS('text-align', 'right');
+      await expect(detail.locator('.ant-modal-content')).toBeInViewport({ ratio: 1 });
+      await expectFullWidthTables(detail.locator('.markdown-document'));
+      await expect(detail.locator('s')).toHaveText('删除');
+      await expect(detail.locator('.markdown-document [style], .markdown-document [onclick], .markdown-document script, .markdown-document a[href^="javascript:"]')).toHaveCount(0);
+      await expect(detail.getByRole('link', { name: '外链', exact: true })).toHaveAttribute('target', '_blank');
 
-      await drawer.locator('.ant-drawer-extra button').click();
+      await detail.getByRole('button', { name: /编辑/ }).click();
       const modal = page.locator('.research-edit-modal');
       await modal.getByText('预览', { exact: true }).click();
       const preview = modal.locator('.markdown-document');
@@ -160,11 +160,11 @@ test.describe('markdown document rendering', () => {
       await page.getByRole('button', { name: 'dark', exact: true }).click();
       if (viewport.width < 768) await page.setViewportSize(viewport);
       await page.getByRole('button', { name: '阅读', exact: true }).click();
-      await expect(drawer.locator('mark')).toHaveCount(2);
-      const darkBackground = await drawer.locator('mark').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+      await expect(detail.locator('mark')).toHaveCount(2);
+      const darkBackground = await detail.locator('mark').first().evaluate((el) => getComputedStyle(el).backgroundColor);
       expect(darkBackground).not.toBe(lightBackground);
       expect(darkBackground).not.toBe('rgba(0, 0, 0, 0)');
-      await expect(drawer.locator('.ant-drawer-content')).toBeInViewport({ ratio: 1 });
+      await expect(detail.locator('.ant-modal-content')).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: testInfo.outputPath('typora-dark.png') });
     });
   }

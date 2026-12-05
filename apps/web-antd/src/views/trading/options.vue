@@ -182,6 +182,7 @@ function toggleOption(item: TradingOption) {
  */
 function removeOption(item: TradingOption) {
   Modal.confirm({
+    centered: true,
     title: '删除录入字段',
     content: `确定删除"${item.label}"吗？此操作不可撤销。`,
     okText: '删除',
@@ -280,6 +281,8 @@ onMounted(load);
 
     <Modal
       v-model:open="modalOpen"
+      centered
+      wrap-class-name="business-modal"
       :title="editing ? '编辑字段' : '新建字段'"
       :confirm-loading="saving"
       @ok="saveOption"

@@ -22,6 +22,7 @@ import {
 } from '#/api';
 import MarkdownDocument from '#/components/markdown-document.vue';
 import PageFrame from '#/components/page-frame.vue';
+import { confirmDiscardChanges } from '#/lib/confirm-discard-changes';
 import { generateReviewSlug } from '#/lib/reviews';
 import { errorMessage } from '#/lib/trading';
 
@@ -133,6 +134,7 @@ async function save() {
 function remove() {
   if (!slug.value) return;
   Modal.confirm({
+    centered: true,
     cancelText: '取消',
     content: '删除后无法从界面恢复，请确认这份复盘已经不再需要。',
     okButtonProps: { danger: true },
@@ -162,7 +164,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload));
 onBeforeRouteLeave(
-  () => !dirty.value || window.confirm('复盘还有未保存的修改，确定离开吗？'),
+  () => !dirty.value || confirmDiscardChanges('复盘还有未保存的修改，确定离开吗？'),
 );
 </script>
 

@@ -194,25 +194,25 @@ describe('research review archive', () => {
     expect(wrapper.get('.archive-table').text()).toContain(newReview.title);
   });
 
-  it('opens the selected review in a right drawer with rendered Markdown', async () => {
+  it('opens the selected review in a centered dialog with rendered Markdown', async () => {
     const { router, wrapper } = await mountArchive();
 
     await wrapper.find('.archive-table tbody tr').trigger('click');
     await flushPromises();
 
     expect(router.currentRoute.value.path).toBe('/research/daily');
-    expect(document.body.querySelector('.ant-drawer')).not.toBeNull();
+    expect(document.body.querySelector('.business-modal.ant-modal-centered')).not.toBeNull();
     expect(document.body.querySelector('.markdown-document')?.textContent).toContain(
       '今天的市场观察',
     );
   });
 
-  it('opens the existing editor route from the review detail drawer', async () => {
+  it('opens the existing editor route from the review detail dialog', async () => {
     const { router, wrapper } = await mountArchive();
 
     await wrapper.find('.archive-table tbody tr').trigger('click');
     await flushPromises();
-    clickElement(document.body.querySelector('.ant-drawer-extra .ant-btn')!);
+    clickElement(document.body.querySelector('.business-modal-heading .ant-btn')!);
     await flushPromises();
 
     expect(router.currentRoute.value.path).toBe('/research/daily');
@@ -230,7 +230,7 @@ describe('research review archive', () => {
 
     await wrapper.find('.archive-table tbody tr').trigger('click');
     await flushPromises();
-    clickElement(document.body.querySelector('.ant-drawer-extra .ant-btn')!);
+    clickElement(document.body.querySelector('.business-modal-heading .ant-btn')!);
     await flushPromises();
 
     const modal = document.body.querySelector('.research-edit-modal')!;
@@ -239,13 +239,13 @@ describe('research review archive', () => {
     expect(modal.querySelector('.ant-modal-footer .ant-btn-dangerous')).not.toBeNull();
   });
 
-  it('saves edits in the modal and returns to the updated detail drawer', async () => {
+  it('saves edits in the modal and returns to the updated detail dialog', async () => {
     const { router, wrapper } = await mountArchive();
     api.saveResearchReview.mockResolvedValueOnce({ ...review, content: '# 已更新' });
 
     await wrapper.find('.archive-table tbody tr').trigger('click');
     await flushPromises();
-    clickElement(document.body.querySelector('.ant-drawer-extra .ant-btn')!);
+    clickElement(document.body.querySelector('.business-modal-heading .ant-btn')!);
     await flushPromises();
 
     const titleInput = document.body.querySelector<HTMLInputElement>('input[placeholder="例：2026 年第 33 周市场周报"]')!;

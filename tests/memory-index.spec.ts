@@ -127,7 +127,7 @@ describe('memory index', () => {
     );
   });
 
-  it('opens memo details in a right drawer with rendered Markdown', async () => {
+  it('opens memo details in a centered dialog with rendered Markdown', async () => {
     api.listMemos.mockResolvedValueOnce({
       hasMore: false,
       items: [listMemo],
@@ -148,14 +148,14 @@ describe('memory index', () => {
 
     expect(router.currentRoute.value.path).toBe('/memory');
     expect(api.getMemo).toHaveBeenCalledWith('memo-1');
-    expect(document.body.querySelector('.ant-drawer')).not.toBeNull();
+    expect(document.body.querySelector('.business-modal.ant-modal-centered')).not.toBeNull();
     expect(document.body.querySelector('.markdown-document')?.textContent).toContain('弹框里的完整 Memo 详情');
     expect(document.body.querySelector('.memo-content-panel .markdown-document pre')).not.toBeNull();
     expect(document.body.querySelector('.memo-content-panel .markdown-document table')).not.toBeNull();
-    expect(document.body.querySelector('.memo-detail-modal textarea')).toBeNull();
+    expect(document.body.querySelector('.memo-modal-body textarea')).toBeNull();
   });
 
-  it('offers deletion in the detail drawer and leaves the memo untouched when canceled', async () => {
+  it('offers deletion in the detail dialog and leaves the memo untouched when canceled', async () => {
     api.listMemos.mockResolvedValue({
       hasMore: false,
       items: [listMemo],
@@ -173,7 +173,7 @@ describe('memory index', () => {
     await wrapper.find('.memo-list-item').trigger('click');
     await flushPromises();
 
-    const deleteButton = [...document.body.querySelectorAll<HTMLButtonElement>('.ant-drawer-extra button')]
+    const deleteButton = [...document.body.querySelectorAll<HTMLButtonElement>('.business-modal-heading button')]
       .find((button) => buttonText(button) === '删除');
     expect(deleteButton).toBeTruthy();
     expect(deleteButton?.classList.contains('ant-btn-dangerous')).toBe(true);
@@ -187,11 +187,11 @@ describe('memory index', () => {
     await flushPromises();
 
     expect(api.deleteMemo).not.toHaveBeenCalled();
-    expect(document.body.querySelector('.ant-drawer')).not.toBeNull();
+    expect(document.body.querySelector('.business-modal.ant-modal-centered')).not.toBeNull();
     wrapper.unmount();
   });
 
-  it('deletes the selected memo from the detail drawer and reloads the current page', async () => {
+  it('deletes the selected memo from the detail dialog and reloads the current page', async () => {
     api.listMemos
       .mockResolvedValueOnce({
         hasMore: false,
@@ -218,7 +218,7 @@ describe('memory index', () => {
     await wrapper.find('.memo-list-item').trigger('click');
     await flushPromises();
 
-    const deleteButton = [...document.body.querySelectorAll<HTMLButtonElement>('.ant-drawer-extra button')]
+    const deleteButton = [...document.body.querySelectorAll<HTMLButtonElement>('.business-modal-heading button')]
       .find((button) => buttonText(button) === '删除');
     clickElement(deleteButton!);
     await flushPromises();
@@ -230,9 +230,7 @@ describe('memory index', () => {
     expect(api.deleteMemo).toHaveBeenCalledOnce();
     expect(api.deleteMemo).toHaveBeenCalledWith('memo-1');
     expect(api.listMemos).toHaveBeenCalledTimes(2);
-    expect(
-      document.body.querySelector('.ant-drawer-content-wrapper')?.getAttribute('style'),
-    ).toContain('display: none');
+    expect(document.body.querySelector('.memo-detail-content')).toBeNull();
     expect(wrapper.find('.memo-list-item').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -254,16 +252,16 @@ describe('memory index', () => {
     await flushPromises();
     await wrapper.find('.memo-list-item').trigger('click');
     await flushPromises();
-    clickElement(document.body.querySelector('.ant-drawer-extra .ant-btn-primary')!);
+    clickElement(document.body.querySelector('.business-modal-heading .ant-btn-primary')!);
     await flushPromises();
 
-    const editorActions = [...document.body.querySelectorAll<HTMLButtonElement>('.memo-modal-actions button')]
+    const editorActions = [...document.body.querySelectorAll<HTMLButtonElement>('.ant-modal-footer .memo-modal-actions button')]
       .map(buttonText);
     expect(editorActions).toEqual(['关闭', '保存']);
     wrapper.unmount();
   });
 
-  it('pins a memo from the detail drawer and updates its list marker', async () => {
+  it('pins a memo from the detail dialog and updates its list marker', async () => {
     api.listMemos.mockResolvedValueOnce({
       hasMore: false,
       items: [listMemo],
@@ -294,7 +292,7 @@ describe('memory index', () => {
     expect(router.currentRoute.value.path).toBe('/memory');
   });
 
-  it('unpins a memo from the detail drawer', async () => {
+  it('unpins a memo from the detail dialog', async () => {
     const pinnedMemo = { ...listMemo, pinned: true };
     api.listMemos.mockResolvedValueOnce({
       hasMore: false,
@@ -348,7 +346,7 @@ describe('memory index', () => {
     expect(preview.text()).toContain('1. 一段很长的 Memo 内容');
   });
 
-  it('opens the memo editor from the detail drawer and saves Markdown text', async () => {
+  it('opens the memo editor from the detail dialog and saves Markdown text', async () => {
     api.listMemos.mockResolvedValueOnce({
       hasMore: false,
       items: [listMemo],
@@ -367,10 +365,10 @@ describe('memory index', () => {
     await wrapper.find('.memo-list-item').trigger('click');
     await flushPromises();
 
-    clickElement(document.body.querySelector('.ant-drawer-extra .ant-btn-primary')!);
+    clickElement(document.body.querySelector('.business-modal-heading .ant-btn-primary')!);
     await flushPromises();
 
-    const editor = document.body.querySelector('.memo-detail-modal textarea') as HTMLTextAreaElement;
+    const editor = document.body.querySelector('.memo-modal-body textarea') as HTMLTextAreaElement;
     expect(editor).not.toBeNull();
     editor.value = '# 已编辑';
     editor.dispatchEvent(new Event('input', { bubbles: true }));
@@ -378,7 +376,7 @@ describe('memory index', () => {
     await flushPromises();
 
     expect(api.updateMemo).toHaveBeenCalledWith('memo-1', { text: '# 已编辑', version: 1 });
-    expect(document.body.querySelector('.memo-detail-modal textarea')).toBeNull();
+    expect(document.body.querySelector('.memo-modal-body textarea')).toBeNull();
   });
 
   it('uploads pending files from the memo detail modal and renders returned images', async () => {
@@ -400,7 +398,7 @@ describe('memory index', () => {
     await wrapper.find('.memo-list-item').trigger('click');
     await flushPromises();
 
-    clickElement(document.body.querySelector('.ant-drawer-extra .ant-btn-primary')!);
+    clickElement(document.body.querySelector('.business-modal-heading .ant-btn-primary')!);
     await flushPromises();
 
     const upload = wrapper.findComponent({ name: 'AUpload' });
@@ -412,6 +410,6 @@ describe('memory index', () => {
 
     expect(api.uploadMemoAttachments).toHaveBeenCalledWith('memo-1', [uploadFile]);
     expect(document.body.textContent).toContain('chart.png');
-    expect(document.body.querySelector('.memo-detail-drawer img')?.getAttribute('src')).toBe('http://localhost:8000/api/memos/attachments/file-1');
+    expect(document.body.querySelector('.memo-detail-content img')?.getAttribute('src')).toBe('http://localhost:8000/api/memos/attachments/file-1');
   });
 });

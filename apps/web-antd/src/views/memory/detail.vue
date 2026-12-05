@@ -139,6 +139,7 @@ async function saveAndLeave() {
 function remove() {
   if (!memo.value) return;
   Modal.confirm({
+    centered: true,
     cancelText: '取消',
     content: '删除后 Memo 和附件都无法恢复，请确认。',
     okButtonProps: { danger: true },

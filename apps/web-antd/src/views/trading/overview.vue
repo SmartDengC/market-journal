@@ -9,7 +9,7 @@ import { Alert, Button, DatePicker, Empty, Skeleton, Tag } from 'ant-design-vue'
 
 import { getTrade, getTradingDashboard, isCanceledRequest } from '#/api';
 import PageFrame from '#/components/page-frame.vue';
-import TradeDetailDrawer from '#/components/trade-detail-drawer.vue';
+import TradeDetailModal from '#/components/trade-detail-modal.vue';
 import TradeFormModal from '#/components/trade-form-modal.vue';
 import {
   errorMessage,
@@ -212,6 +212,6 @@ onBeforeUnmount(() => loadController?.abort());
     </PageFrame>
 
     <TradeFormModal :open="formOpen" :trade="editingTrade" :clone-source="cloneSource" @close="formOpen = false" @saved="load" />
-    <TradeDetailDrawer :trade="selectedTrade" @close="selectTrade(null)" @edit="editTrade" @deleted="load" @refresh="load" @updated="selectedTrade = $event" />
+    <TradeDetailModal :trade="selectedTrade" @close="selectTrade(null)" @edit="editTrade" @deleted="load" @refresh="load" @updated="selectedTrade = $event" />
   </div>
 </template>

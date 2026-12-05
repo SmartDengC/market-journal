@@ -11,7 +11,6 @@ import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons-vu
 import {
   Alert,
   Button,
-  Drawer,
   Empty,
   Form,
   FormItem,
@@ -149,6 +148,7 @@ async function save() {
 
 function remove(rule: TradingRule) {
   Modal.confirm({
+    centered: true,
     title: '删除规则',
     content: `确定删除"${rule.title || '未命名规则'}"吗？此操作不可撤销。`,
     okText: '删除',
@@ -303,28 +303,29 @@ onMounted(load);
     </section>
 
     <!-- 右侧详情 -->
-    <Drawer
+    <Modal
       :open="Boolean(detailRule)"
-      placement="right"
+      centered
+      :footer="null"
+      wrap-class-name="business-modal"
       width="min(36rem, 92vw)"
       :destroy-on-close="true"
-      class="rules-detail-drawer"
-      @close="closeDetail"
+      @cancel="closeDetail"
     >
       <template v-if="detailRule" #title>
-        <div class="detail-title">
-          <span>TRADING RULE</span>
-          <strong>{{ detailRule.title || '未命名规则' }}</strong>
-        </div>
-      </template>
-      <template v-if="detailRule" #extra>
-        <div class="rules-detail-actions">
-          <Button type="primary" @click="openEdit(detailRule)">
-            <EditOutlined />编辑
-          </Button>
-          <Button danger @click="remove(detailRule)">
-            <DeleteOutlined />删除
-          </Button>
+        <div class="business-modal-heading">
+          <div class="detail-title">
+            <span>TRADING RULE</span>
+            <strong>{{ detailRule.title || '未命名规则' }}</strong>
+          </div>
+          <div class="business-modal-actions">
+            <Button type="primary" @click="openEdit(detailRule)">
+              <EditOutlined />编辑
+            </Button>
+            <Button danger @click="remove(detailRule)">
+              <DeleteOutlined />删除
+            </Button>
+          </div>
         </div>
       </template>
       <div v-if="detailRule" class="rule-detail">
@@ -347,11 +348,13 @@ onMounted(load);
           description="每笔交易前复读这条规则，确认当前决策符合自己的交易纪律。"
         />
       </div>
-    </Drawer>
+    </Modal>
 
     <!-- 新建/编辑弹窗 -->
     <Modal
       v-model:open="modalOpen"
+      centered
+      wrap-class-name="business-modal"
       :title="editing ? '编辑规则' : '新建规则'"
       :confirm-loading="saving"
       @ok="save"
@@ -429,10 +432,6 @@ onMounted(load);
 .rule-description-full:focus-visible {
   outline: 2px solid var(--md-accent);
   outline-offset: 3px;
-}
-.rules-detail-actions {
-  display: flex;
-  gap: 0.5rem;
 }
 .rule-detail {
   display: grid;

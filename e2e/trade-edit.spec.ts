@@ -37,7 +37,12 @@ const sampleTrade = {
   errorNotes: '',
   didWell: '按计划执行',
   nextImprovement: '',
-  attachments: [],
+  attachments: [{
+    fileName: 'chart.png',
+    fileUrl: '/api/chart.png',
+    id: 'chart-1',
+    isCover: true,
+  }],
   createdAt: '2026-02-10T04:00:00.000Z',
   updatedAt: '2026-02-10T04:00:00.000Z',
   deletedAt: null,
@@ -110,15 +115,22 @@ async function mockTradingCloud(page: Page) {
       });
       return;
     }
+    if (pathname === '/api/chart.png') {
+      await route.fulfill({
+        body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jYMsAAAAASUVORK5CYII=', 'base64'),
+        contentType: 'image/png',
+      });
+      return;
+    }
     await json(route, { detail: `Unhandled test endpoint: ${pathname}` }, 404);
   });
   return { patchBodies };
 }
 
-// 回归场景：深链接进入交易详情抽屉后点击「编辑」。
+// 回归场景：深链接进入交易详情后点击「编辑」。
 // 布局以 fullPath 作为页面组件 key 时，移除 tradeId 的 query 变化会重挂载
 // 整个页面并丢失弹窗状态，导致「点击编辑只是跳回列表页」。
-test('deep-linked trade drawer edit opens the prefilled edit modal and saves via PATCH', async ({
+test('deep-linked trade detail supports image preview, confirmation and editing', async ({
   page,
 }) => {
   // 仅在桌面项目上运行（两个项目的 browserName 均为 chromium）。
@@ -129,17 +141,24 @@ test('deep-linked trade drawer edit opens the prefilled edit modal and saves via
   // 与用户上报的入口一致：直接打开带 tradeId 的深链接。
   await page.goto('/trading/trades?tradeId=trade-1');
 
-  // 抽屉打开并展示这笔交易。
-  await expect(page.locator('.ant-drawer')).toBeVisible();
-  await expect(page.locator('.ant-drawer-title')).toContainText('MU');
+  const detail = page.getByRole('dialog', { name: /MU/ });
+  await expect(detail).toBeVisible();
+  await detail.locator('.trade-gallery .ant-image').click();
+  await expect(page.locator('.ant-image-preview-img')).toBeVisible();
+  await page.locator('.ant-image-preview-operations').getByRole('img', { name: 'close' }).click();
+  await expect(page.locator('.ant-image-preview-img')).toBeHidden();
 
-  // 点击抽屉的「编辑」按钮。
-  await page
-    .locator('.ant-drawer-extra button', { hasText: '编辑' })
-    .click();
+  await detail.getByRole('button', { name: '删除截图' }).click();
+  const confirmDelete = page.locator('.ant-modal-centered .ant-modal-confirm');
+  await expect(confirmDelete.getByText('确定删除这张截图吗？')).toBeVisible();
+  await confirmDelete.getByRole('button', { name: /取\s*消/ }).click();
+  await expect(detail.getByAltText('chart.png')).toBeVisible();
+
+  await detail.getByRole('button', { name: /编辑/ }).click();
 
   // 关键断言：编辑弹窗必须真正打开并预填数据，而不是仅跳回列表页。
-  await expect(page.locator('.ant-modal-title')).toHaveText('编辑交易记录');
+  const editor = page.getByRole('dialog', { name: '编辑交易记录' });
+  await expect(editor).toBeVisible();
   await expect(page).toHaveURL(/\/trading\/trades$/);
 
   const comboboxValues = await page
@@ -151,13 +170,17 @@ test('deep-linked trade drawer edit opens the prefilled edit modal and saves via
   expect(comboboxValues).toContain('趋势突破');
 
   // 修改开仓价后保存，断言 PATCH payload 只含后端允许的字段。
-  await page
-    .locator('.ant-modal .ant-form-item', { hasText: '开仓价' })
-    .locator('input.ant-input')
-    .fill('1.5');
+  const entryPrice = editor.getByPlaceholder('价格', { exact: true }).first();
+  await expect(entryPrice).toHaveValue('1.2');
+  await entryPrice.fill('1.5');
+  await editor.getByRole('button', { name: /取\s*消/ }).click();
+  const discard = page.locator('.ant-modal-centered .ant-modal-confirm');
+  await expect(discard.getByText('这笔交易还有未保存的修改，确定关闭吗？')).toBeVisible();
+  await discard.getByRole('button', { name: '继续编辑' }).click();
+  await expect(entryPrice).toHaveValue('1.5');
   await page.getByRole('button', { name: /保存交易/ }).click();
 
-  await expect(page.locator('.ant-modal-title')).toBeHidden();
+  await expect(editor).toBeHidden();
   expect(patchBodies).toHaveLength(1);
   expect(patchBodies[0]).toMatchObject({
     symbol: 'MU',
