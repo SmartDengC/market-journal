@@ -124,11 +124,21 @@ cd ~/github/stock-exchange-reviews
 git pull --ff-only
 
 cd deploy/tencent
-docker compose -f compose.frontend.yaml config
-docker compose -f compose.frontend.yaml build --no-cache frontend
-docker compose -f compose.frontend.yaml up -d --force-recreate frontend
-docker compose -f compose.frontend.yaml ps
+docker compose -f compose.frontend.yaml config &&
+  docker compose -f compose.frontend.yaml build --no-cache frontend &&
+  docker compose -f compose.frontend.yaml up -d --force-recreate --wait frontend &&
+  docker image prune -f --filter 'label=com.docker.compose.project=market-diary-frontend' &&
+  docker compose -f compose.frontend.yaml ps
 ```
+
+服务器上的 Compose 需支持 `up --wait`。前端通过健康检查后，更新流程才会清理带有 `market-diary-frontend` 项目标签的悬空镜像。首次执行前，可核对当前镜像的项目标签和待清理镜像。
+
+```bash
+docker image inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' market-diary-frontend:production
+docker image ls --filter dangling=true --filter 'label=com.docker.compose.project=market-diary-frontend'
+```
+
+如果构建前已经空间不足，先用 `docker system df` 查看可回收空间。列表中已有待清理镜像时，可在构建前执行同一条过滤清理命令。
 
 检查镜像内的生产页面标题，确认构建阶段已经替换 Vite 环境变量：
 
