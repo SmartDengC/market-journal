@@ -10,9 +10,14 @@ import { createMemo, deleteMemo, getMemo, updateMemo, uploadMemoAttachments } fr
 import { apiUrl } from '#/api/request';
 import PageFrame from '#/components/page-frame.vue';
 import { errorMessage, formatTradingDateTime } from '#/lib/trading';
+import { useAuthStore } from '#/store';
+
+import { clearDraft } from './memo-draft';
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
+const username = auth.currentUser?.username;
 const isNew = computed(() => route.name === 'MemoryNew');
 const memo = ref<Memo | null>(null);
 const model = reactive({ text: '' });
@@ -56,15 +61,28 @@ function onFiles(fileList: File[]) {
 
 async function load() {
   if (isNew.value) return;
+  const id = String(route.params.id);
   try {
-    const result = await getMemo(String(route.params.id));
+    const result = await getMemo(id);
     memo.value = result;
     model.text = result.text;
     initialText.value = result.text;
   } catch (error_) {
     error.value = errorMessage(error_);
+    if (error_ instanceof Error && 'status' in error_ && error_.status === 404) {
+      await clearLocalDraft(id);
+    }
   } finally {
     loading.value = false;
+  }
+}
+
+async function clearLocalDraft(id: string) {
+  if (!username) return;
+  try {
+    await clearDraft(username, id, { deleted: true });
+  } catch {
+    message.warning('无法清除本地草稿，请检查浏览器存储设置。');
   }
 }
 
@@ -137,7 +155,8 @@ async function saveAndLeave() {
 }
 
 function remove() {
-  if (!memo.value) return;
+  const target = memo.value;
+  if (!target) return;
   Modal.confirm({
     centered: true,
     cancelText: '取消',
@@ -146,8 +165,18 @@ function remove() {
     okText: '删除',
     title: '删除这条 Memo？',
     async onOk() {
-      await deleteMemo(memo.value!.id);
-      await router.push('/memory');
+      if (!username || auth.currentUser?.username !== username || memo.value?.id !== target.id || saving.value) return;
+      saving.value = true;
+      try {
+        await deleteMemo(target.id);
+        await clearLocalDraft(target.id);
+        if (auth.currentUser?.username !== username || String(route.params.id) !== target.id) return;
+        initialText.value = model.text;
+        files.value = [];
+        await router.push('/memory');
+      } finally {
+        saving.value = false;
+      }
     },
   });
 }

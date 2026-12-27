@@ -8,7 +8,8 @@ import {
 
 type UnauthorizedHandler = () => Promise<void> | void;
 
-let unauthorizedHandler: UnauthorizedHandler | undefined;
+let session: { current: () => null | object; expire: UnauthorizedHandler } | undefined;
+const requestSessions = new WeakMap<object, null | object>();
 
 const GET_RETRY_DELAY_MS = 300;
 const RETRYABLE_NETWORK_CODES = new Set([
@@ -42,6 +43,7 @@ const requestClient = new RequestClient({
 
 requestClient.addRequestInterceptor({
   fulfilled: (config) => {
+    if (session) requestSessions.set(config, session.current());
     const headers = AxiosHeaders.from(config.headers);
     if (!headers.has('X-Request-ID')) {
       headers.set('X-Request-ID', createRequestId());
@@ -71,6 +73,7 @@ requestClient.addResponseInterceptor({
     headers.set('X-Request-Attempt', '2');
     config.headers = headers;
     await new Promise((resolve) => setTimeout(resolve, GET_RETRY_DELAY_MS));
+    if (requestSessions.get(config) !== session?.current()) throw error;
     return requestClient.instance.request(config);
   },
 });
@@ -84,13 +87,15 @@ requestClient.addResponseInterceptor({
     const message =
       data?.message ?? data?.detail ?? error?.message ?? '请求失败，请稍后重试';
     const requestUrl = String(error?.config?.url ?? '');
+    const currentSession = session?.current();
 
     if (
       status === 401 &&
+      currentSession && requestSessions.get(error.config) === currentSession &&
       !requestUrl.includes('/api/auth/login') &&
       !requestUrl.includes('/api/auth/session')
     ) {
-      await unauthorizedHandler?.();
+      await session?.expire();
     }
 
     throw new ApiError(status, message, data);
@@ -126,8 +131,8 @@ function apiUrl(path: string) {
   return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-function setUnauthorizedHandler(handler: UnauthorizedHandler) {
-  unauthorizedHandler = handler;
+function setUnauthorizedHandler(handler: UnauthorizedHandler, current: () => null | object) {
+  session = { current, expire: handler };
 }
 
 export {

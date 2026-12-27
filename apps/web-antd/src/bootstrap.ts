@@ -60,9 +60,10 @@ async function bootstrap(namespace: string) {
   // 配置路由及路由守卫
   app.use(router);
 
-  setUnauthorizedHandler(async () => {
-    await useAuthStore().expireSession();
-  });
+  setUnauthorizedHandler(
+    () => useAuthStore().expireSession(),
+    () => useAuthStore().currentUser,
+  );
 
   // 配置Motion插件
   const { MotionPlugin } = await import('@vben/plugins/motion');

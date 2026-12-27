@@ -8,6 +8,7 @@ import {
   ApiError,
   isCanceledRequest,
   requestClient,
+  setUnauthorizedHandler,
 } from '#/api/request';
 
 function successResponse(
@@ -109,5 +110,33 @@ describe('API request resilience', () => {
 
     expect(isCanceledRequest(error)).toBe(true);
     expect(adapter).toHaveBeenCalledTimes(1);
+  });
+
+  it('expires only the originating session when concurrent requests return 401', async () => {
+    let current: null | { username: string } = { username: 'admin' };
+    const expire = vi.fn(() => { current = null; });
+    setUnauthorizedHandler(expire, () => current);
+
+    const responses: (() => void)[] = [];
+    const adapter = vi.fn((config: InternalAxiosRequestConfig) => new Promise<AxiosResponse>((_, reject) => {
+      const response = { ...successResponse(config), status: 401 };
+      responses.push(() => reject(new AxiosError('Expired', 'ERR_BAD_REQUEST', config, {}, response)));
+    }));
+    const requests = [1, 2, 3].map((id) => requestClient.get(`/test/session/${id}`, { adapter }).catch((error) => error));
+    try {
+      await vi.waitFor(() => expect(responses).toHaveLength(3));
+      responses[0]!();
+      await expect(requests[0]).resolves.toMatchObject({ status: 401 });
+      expect(current).toBeNull();
+      responses[1]!();
+      await expect(requests[1]).resolves.toMatchObject({ status: 401 });
+      current = { username: 'other' };
+      responses[2]!();
+      await expect(requests[2]).resolves.toMatchObject({ status: 401 });
+      expect(expire).toHaveBeenCalledOnce();
+      expect(current).toEqual({ username: 'other' });
+    } finally {
+      setUnauthorizedHandler(vi.fn(), () => null);
+    }
   });
 });

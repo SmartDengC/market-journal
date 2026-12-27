@@ -36,13 +36,16 @@ import { confirmDiscardChanges } from '#/lib/confirm-discard-changes';
 import { currentTradingDate, errorMessage, formatTradingDateTime } from '#/lib/trading';
 import { useAuthStore } from '#/store';
 
-import { readDraft, reconcileDraft, writeDraft } from './memo-draft';
+import { clearDraft, clearResumeMarker, readDraft, reconcileDraft, writeDraft } from './memo-draft';
 
 const route = useRoute();
 const router = useRouter();
-// A 401 clears the session before the failed request reaches the editor.
-const username = useAuthStore().currentUser!.username;
+// Keep queued writes scoped to the owner even if a 401 clears the session.
+const auth = useAuthStore();
+const username = auth.currentUser?.username;
 const resumeKey = `memo-editor:${username}`;
+const accountActive = computed(() => Boolean(username && auth.currentUser?.username === username));
+const DRAFT_DEBOUNCE_MS = 250;
 const defaultTo = currentTradingDate();
 const defaultFrom = shiftTradingDate(defaultTo, -30);
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '');
@@ -72,6 +75,10 @@ const conflict = ref(false);
 let uploadingFrom: string[] | undefined;
 let baseVersion = 0;
 let revision = 0;
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+let resumeOnRetry = false;
+let detailRequest = 0;
+let unmounted = false;
 let controller: AbortController | undefined;
 
 const detailDirty = computed(
@@ -88,28 +95,59 @@ function currentDraft(): MemoDraft {
   };
 }
 
-async function persistDraft() {
-  const id = selectedMemoId.value;
+async function storeDraft(id: string, draft?: MemoDraft | null) {
+  if (!username || !id) return;
   const current = ++revision;
-  const draft = detailDirty.value ? currentDraft() : undefined;
-  draftStatus.value = draft ? '正在保存本地草稿…' : '';
+  if (id === selectedMemoId.value) draftStatus.value = draft ? '正在保存本地草稿…' : '';
   try {
-    await writeDraft(username, id, draft);
-    if (current !== revision) return;
-    if (draft) sessionStorage.setItem(resumeKey, id);
-    else if (sessionStorage.getItem(resumeKey) === id) sessionStorage.removeItem(resumeKey);
+    let saved = false;
+    if (draft) {
+      saved = await writeDraft(username, id, draft);
+      if (saved) sessionStorage.setItem(resumeKey, id);
+      else clearResumeMarker(resumeKey, id);
+    } else {
+      await clearDraft(username, id, { deleted: draft === null });
+    }
+    if (current !== revision || id !== selectedMemoId.value) return;
     draftError.value = '';
-    draftStatus.value = draft ? '已保存到本地草稿' : '';
+    draftStatus.value = saved ? '已保存到本地草稿' : '';
   } catch {
-    if (current !== revision) return;
+    if (current !== revision || id !== selectedMemoId.value) return;
     draftStatus.value = '';
-    draftError.value = '本地草稿保存失败，离开页面前请备份正文和附件。';
+    if (draft) draftError.value = '本地草稿保存失败，离开页面前请备份正文和附件。';
+    else message.warning('无法清除本地草稿，请检查浏览器存储设置。');
   }
 }
 
+function cancelDraftTimer() {
+  clearTimeout(draftTimer);
+  draftTimer = undefined;
+}
+
+function persistDraft() {
+  cancelDraftTimer();
+  return storeDraft(selectedMemoId.value, detailDirty.value ? currentDraft() : undefined);
+}
+
+function flushDraft() {
+  if (draftTimer !== undefined) void persistDraft();
+}
+
 watch([() => detailModel.text, detailFiles], () => {
-  if (editOpen.value && !detailSaving.value) void persistDraft();
+  if (!accountActive.value || !editOpen.value || detailSaving.value) return;
+  cancelDraftTimer();
+  revision++;
+  draftStatus.value = '正在保存本地草稿…';
+  draftTimer = setTimeout(persistDraft, DRAFT_DEBOUNCE_MS);
 }, { flush: 'sync' });
+
+watch(accountActive, (active) => {
+  if (!active) flushDraft();
+}, { flush: 'sync' });
+
+function flushHiddenDraft() {
+  if (document.visibilityState === 'hidden') flushDraft();
+}
 
 function shiftTradingDate(value: string, days: number) {
   const date = new Date(`${value}T00:00:00+08:00`);
@@ -210,6 +248,10 @@ function onDetailFiles(fileList: File[]) {
 }
 
 async function openMemo(id: string, resume = false) {
+  if (!accountActive.value || detailSaving.value) return;
+  flushDraft();
+  const request = ++detailRequest;
+  resumeOnRetry = resume;
   selectedMemoId.value = id;
   detailOpen.value = true;
   editOpen.value = false;
@@ -220,59 +262,77 @@ async function openMemo(id: string, resume = false) {
   detailFiles.value = [];
   detailLoading.value = true;
   try {
-    const result = await getMemo(id);
-    if (selectedMemoId.value !== id) return;
-    selectedMemo.value = result;
-    detailModel.text = result.text;
-    detailInitialText.value = result.text;
-    baseVersion = result.version;
+    const result = await fetchMemoDetails(id);
+    if (request !== detailRequest || !accountActive.value) return;
+    setMemoBase(result);
     if (resume) await editMemo(true);
   } catch (error_) {
-    if (selectedMemoId.value === id) detailError.value = errorMessage(error_);
+    if (request === detailRequest) detailError.value = errorMessage(error_);
   } finally {
-    if (selectedMemoId.value === id) detailLoading.value = false;
+    if (request === detailRequest) detailLoading.value = false;
   }
 }
 
+function retryMemo() {
+  void openMemo(selectedMemoId.value, resumeOnRetry);
+}
+
 function closeMemo() {
+  if (detailSaving.value) return;
+  detailRequest++;
   detailOpen.value = false;
 }
 
 async function closeEditor() {
-  if (detailSaving.value) return;
+  const memo = selectedMemo.value;
+  if (!memo || detailSaving.value) return;
   if (detailDirty.value && !(await confirmDiscardChanges('Memo 还有未保存的修改，确定关闭吗？'))) return;
+  if (unmounted || !accountActive.value || !editOpen.value || detailSaving.value || selectedMemo.value !== memo) return;
   editOpen.value = false;
   conflict.value = false;
   uploadingFrom = undefined;
   detailFiles.value = [];
-  detailModel.text = selectedMemo.value!.text;
-  detailInitialText.value = detailModel.text;
+  setMemoBase(memo);
   await persistDraft();
 }
 
 async function editMemo(resume = false) {
   const memo = selectedMemo.value;
-  if (!memo) return;
+  if (!memo || !username || !accountActive.value || detailSaving.value) return;
+  const request = detailRequest;
+  const canOpen = () => request === detailRequest && accountActive.value &&
+    detailOpen.value && !detailSaving.value && selectedMemo.value === memo;
   draftError.value = '';
   draftStatus.value = '';
   conflict.value = false;
   uploadingFrom = undefined;
+  setMemoBase(memo);
   try {
     const draft = await readDraft(username, memo.id);
-    if (selectedMemo.value !== memo || !detailOpen.value) return;
+    if (!canOpen()) return;
     if (draft) {
       restoreDraft(draft, memo);
       await persistDraft();
+      if (!canOpen()) return;
       message.info(detailDirty.value ? '已恢复本地草稿' : 'Memo 已保存');
+      if (!detailDirty.value && resume) return;
     } else if (resume) {
-      sessionStorage.removeItem(resumeKey);
+      clearResumeMarker(resumeKey, memo.id);
       return;
     }
   } catch {
+    if (!canOpen()) return;
     draftError.value = '无法读取本地草稿，请检查浏览器存储设置。';
   }
   detailOpen.value = false;
   editOpen.value = true;
+}
+
+function setMemoBase(memo: Memo) {
+  selectedMemo.value = memo;
+  detailModel.text = memo.text;
+  detailInitialText.value = memo.text;
+  baseVersion = memo.version;
 }
 
 function restoreDraft(draft: MemoDraft, memo: Memo) {
@@ -287,6 +347,7 @@ function restoreDraft(draft: MemoDraft, memo: Memo) {
 }
 
 function resolveConflict(useServer: boolean) {
+  if (!accountActive.value || detailSaving.value) return;
   const memo = selectedMemo.value!;
   detailInitialText.value = memo.text;
   baseVersion = memo.version;
@@ -296,6 +357,7 @@ function resolveConflict(useServer: boolean) {
 }
 
 function clearMemo() {
+  detailRequest++;
   selectedMemoId.value = '';
   selectedMemo.value = null;
   detailModel.text = '';
@@ -304,11 +366,50 @@ function clearMemo() {
   detailFiles.value = [];
 }
 
+async function fetchMemoDetails(id: string) {
+  try {
+    return await getMemo(id);
+  } catch (error) {
+    if (error instanceof Error && 'status' in error && error.status === 404) {
+      if (id === selectedMemoId.value && editOpen.value) {
+        cancelDraftTimer();
+        editOpen.value = false;
+        detailOpen.value = true;
+        selectedMemo.value = null;
+        resumeOnRetry = false;
+      }
+      await storeDraft(id, null);
+    }
+    throw error;
+  }
+}
+
+function canSaveMemo() {
+  return !unmounted && accountActive.value;
+}
+
+async function refreshEditorDraft(id: string) {
+  const latest = await fetchMemoDetails(id);
+  if (canSaveMemo()) {
+    restoreDraft(currentDraft(), latest);
+    await persistDraft();
+  }
+  return latest;
+}
+
+async function finishMemoSave() {
+  message.success('Memo 已保存');
+  editOpen.value = false;
+  detailOpen.value = true;
+  await load(page.value);
+}
+
 async function saveMemo() {
-  if (!selectedMemo.value || detailSaving.value || conflict.value) return;
+  const memo = selectedMemo.value;
+  if (!memo || !accountActive.value || detailSaving.value || conflict.value) return;
   if (
     detailModel.text.trim().length === 0 &&
-    selectedMemo.value.attachments.length === 0 &&
+    memo.attachments.length === 0 &&
     detailFiles.value.length === 0
   ) {
     detailError.value = '正文或附件至少填写一项';
@@ -319,45 +420,42 @@ async function saveMemo() {
   detailError.value = '';
   try {
     await persistDraft();
-    let updated = selectedMemo.value;
+    if (!canSaveMemo()) return;
+    let updated = memo;
     if (uploadingFrom) {
-      updated = await getMemo(updated.id);
-      restoreDraft(currentDraft(), updated);
-      await persistDraft();
-      if (conflict.value) return;
+      updated = await refreshEditorDraft(memo.id);
+      if (!canSaveMemo() || conflict.value) return;
     }
     if (detailModel.text !== detailInitialText.value) {
-      updated = await updateMemo(selectedMemo.value.id, {
+      updated = await updateMemo(memo.id, {
         text: detailModel.text,
-        version: selectedMemo.value.version,
+        version: baseVersion,
       });
+      if (!canSaveMemo()) return;
     }
     if (detailFiles.value.length > 0) {
-      selectedMemo.value = updated;
-      detailModel.text = updated.text;
-      detailInitialText.value = updated.text;
-      baseVersion = updated.version;
+      setMemoBase(updated);
       uploadingFrom = updated.attachments.map((item) => item.id);
       await persistDraft();
+      if (!canSaveMemo()) return;
       updated = await uploadMemoAttachments(updated.id, detailFiles.value);
+      if (!canSaveMemo()) return;
     }
-    selectedMemo.value = updated;
-    detailModel.text = updated.text;
-    detailInitialText.value = updated.text;
+    setMemoBase(updated);
     detailFiles.value = [];
     uploadingFrom = undefined;
     await persistDraft();
-    message.success('Memo 已保存');
-    editOpen.value = false;
-    detailOpen.value = true;
-    await load(page.value);
+    if (canSaveMemo()) await finishMemoSave();
   } catch (error_) {
+    if (!canSaveMemo()) return;
     if (error_ instanceof Error && 'status' in error_ && error_.status === 409) {
       try {
-        const latest = await getMemo(selectedMemoId.value);
-        restoreDraft(currentDraft(), latest);
-        await persistDraft();
-        if (conflict.value) return;
+        await refreshEditorDraft(memo.id);
+        if (!canSaveMemo() || conflict.value) return;
+        if (!detailDirty.value) {
+          await finishMemoSave();
+          return;
+        }
       } catch (refreshError) {
         error_ = refreshError;
       }
@@ -370,7 +468,7 @@ async function saveMemo() {
 }
 
 async function toggleMemoPin() {
-  if (!selectedMemo.value || detailSaving.value) return;
+  if (!selectedMemo.value || !accountActive.value || detailSaving.value) return;
   detailSaving.value = true;
   detailError.value = '';
   const pinned = !selectedMemo.value.pinned;
@@ -380,7 +478,8 @@ async function toggleMemoPin() {
       text: selectedMemo.value.text,
       version: selectedMemo.value.version,
     });
-    selectedMemo.value = updated;
+    if (unmounted || !accountActive.value) return;
+    setMemoBase(updated);
     items.value = [...items.value.filter((item) => item.id !== updated.id), updated].toSorted((left, right) => {
       if (left.pinned !== right.pinned) return left.pinned ? -1 : 1;
       if (left.id === updated.id) return -1;
@@ -397,7 +496,8 @@ async function toggleMemoPin() {
 }
 
 function removeMemo() {
-  if (!selectedMemo.value) return;
+  const memo = selectedMemo.value;
+  if (!memo || !accountActive.value || detailSaving.value) return;
   Modal.confirm({
     centered: true,
     cancelText: '取消',
@@ -406,17 +506,29 @@ function removeMemo() {
     okText: '删除',
     title: '删除这条 Memo？',
     async onOk() {
-      await deleteMemo(selectedMemo.value!.id);
-      message.success('Memo 已删除');
-      editOpen.value = false;
-      detailOpen.value = false;
-      clearMemo();
-      await load(page.value);
+      if (unmounted || !accountActive.value || selectedMemo.value?.id !== memo.id || detailSaving.value) return;
+      detailSaving.value = true;
+      try {
+        await deleteMemo(memo.id);
+        cancelDraftTimer();
+        await storeDraft(memo.id, null);
+        if (unmounted || !accountActive.value) return;
+        message.success('Memo 已删除');
+        editOpen.value = false;
+        detailOpen.value = false;
+        clearMemo();
+        await load(page.value);
+      } finally {
+        detailSaving.value = false;
+      }
     },
   });
 }
 
 onMounted(() => {
+  if (!accountActive.value) return;
+  window.addEventListener('pagehide', flushDraft);
+  document.addEventListener('visibilitychange', flushHiddenDraft);
   void load();
   try {
     const id = sessionStorage.getItem(resumeKey);
@@ -425,7 +537,14 @@ onMounted(() => {
     message.warning('无法读取本地草稿，请检查浏览器存储设置。');
   }
 });
-onBeforeUnmount(() => controller?.abort());
+onBeforeUnmount(() => {
+  unmounted = true;
+  detailRequest++;
+  flushDraft();
+  controller?.abort();
+  window.removeEventListener('pagehide', flushDraft);
+  document.removeEventListener('visibilitychange', flushHiddenDraft);
+});
 </script>
 
 <template>
@@ -504,7 +623,7 @@ onBeforeUnmount(() => controller?.abort());
     </section>
 
     <Modal
-      :open="detailOpen"
+      :open="detailOpen && accountActive"
       centered
       :footer="null"
       wrap-class-name="business-modal"
@@ -521,13 +640,14 @@ onBeforeUnmount(() => controller?.abort());
           <div class="business-modal-actions">
             <Button
               class="memo-pin-button"
+              :disabled="detailLoading"
               :loading="detailSaving"
               @click="toggleMemoPin"
             >
               <PushpinOutlined />{{ selectedMemo.pinned ? '取消固定' : '固定' }}
             </Button>
-            <Button type="primary" @click="editMemo()"><EditOutlined />编辑</Button>
-            <Button danger @click="removeMemo">删除</Button>
+            <Button type="primary" :disabled="detailSaving || detailLoading" @click="editMemo()"><EditOutlined />编辑</Button>
+            <Button danger :disabled="detailSaving || detailLoading" @click="removeMemo">删除</Button>
           </div>
         </div>
         <span v-else>Memo 详情</span>
@@ -540,7 +660,7 @@ onBeforeUnmount(() => controller?.abort());
         title="读取 Memo 失败"
         :sub-title="detailError"
       >
-        <template #extra><Button @click="openMemo(selectedMemoId, true)">重试</Button></template>
+        <template #extra><Button @click="retryMemo">重试</Button></template>
       </Result>
       <div v-else-if="selectedMemo" class="memo-detail-content">
         <section class="market-panel memo-content-panel">
@@ -572,7 +692,7 @@ onBeforeUnmount(() => controller?.abort());
     </Modal>
 
     <Modal
-      :open="editOpen"
+      :open="editOpen && accountActive"
       centered
       width="min(46rem, 94vw)"
       :destroy-on-close="true"

@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import memoryRoutes from '#/router/routes/modules/memory';
+import { clearDraft } from '#/views/memory/memo-draft';
 
 import { message } from '../apps/web-antd/node_modules/ant-design-vue';
 
@@ -19,6 +20,8 @@ const api = vi.hoisted(() => ({
 
 vi.mock('#/api', () => api);
 vi.mock('#/api/request', () => ({ apiUrl: (path: string) => `http://localhost:8000${path}` }));
+vi.mock('#/store', () => ({ useAuthStore: () => ({ currentUser: { username: 'admin' } }) }));
+vi.mock('#/views/memory/memo-draft', () => ({ clearDraft: vi.fn() }));
 
 const sampleMemo = {
   attachments: [],
@@ -64,6 +67,19 @@ describe('memory detail', () => {
 
   afterEach(() => {
     mountedWrappers.splice(0).forEach((wrapper) => wrapper.unmount());
+  });
+
+  it.each([404, 503])('only clears the direct detail draft for HTTP 404, given %s', async (status) => {
+    api.getMemo.mockRejectedValueOnce(Object.assign(new Error(`HTTP ${status}`), { status }));
+    const router = createRouter({ history: createMemoryHistory(), routes: memoryRoutes });
+    await router.push(`/memory/${sampleMemo.id}`);
+    const wrapper = mount(RouterView, { global: { plugins: [router] } });
+    mountedWrappers.push(wrapper);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain(`HTTP ${status}`);
+    if (status === 404) expect(clearDraft).toHaveBeenCalledExactlyOnceWith('admin', sampleMemo.id, { deleted: true });
+    else expect(clearDraft).not.toHaveBeenCalled();
   });
 
   it('opens the new memo editor without fetching an undefined id', async () => {
