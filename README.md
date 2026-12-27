@@ -282,7 +282,7 @@ docker compose -f compose.yaml -f compose.http.yaml up -d --build
 curl http://SERVER_IP:8000/health/ready
 ```
 
-HTTP 仍会明文传输会话 Cookie，且公钥获取容易被中间人替换，只用于临时联调。HTTPS 前端也不能调用 HTTP API，正式部署必须恢复原环境变量并使用基础 Compose 配置。
+HTTP 仍会明文传输会话 Cookie，且公网 HTTP 无法防止中间人替换前端脚本或登录公钥；当前纯 JavaScript RSA 方案可以完成登录，但该配置只适用于临时联调。正式部署仍应恢复原环境变量并使用 HTTPS 基础 Compose 配置。
 
 本地联调使用开发覆盖配置：
 
