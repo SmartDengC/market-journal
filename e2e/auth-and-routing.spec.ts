@@ -52,6 +52,88 @@ async function mockTradingCloud(page: Page, loggedIn = true) {
   });
 }
 
+for (const expiredAt of ['正文保存', '图片上传', '正文冲突']) {
+  test(`Memo 在${expiredAt}时掉线，重新登录后恢复编辑`, async ({ page }) => {
+    await mockTradingCloud(page);
+    const memo = {
+      id: 'memo-1',
+      text: '原文',
+      version: 1,
+      pinned: false,
+      attachments: [] as {
+        id: string;
+        fileName: string;
+        size: number;
+        contentType: string;
+        accessUrl: string;
+        createdAt: string;
+      }[],
+      createdAt: '2026-08-27T12:00:00Z',
+      updatedAt: '2026-08-27T12:00:00Z',
+    };
+    let expired = false;
+    let patches = 0;
+    await page.route((url) => url.pathname.startsWith('/api/memos'), async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/memos') {
+        return json(route, { items: [memo], total: 1, page: 1, hasMore: false });
+      }
+      if (request.method() === 'PATCH') {
+        patches++;
+        if (!expired && expiredAt !== '图片上传') {
+          expired = true;
+          if (expiredAt === '正文冲突') Object.assign(memo, { text: '其他改动', version: 2 });
+          return json(route, { detail: '会话已过期' }, 401);
+        }
+        Object.assign(memo, { text: request.postDataJSON().text, version: memo.version + 1 });
+      } else if (request.method() === 'POST') {
+        if (!expired) {
+          expired = true;
+          memo.attachments.push({
+            id: 'a', fileName: 'a.png', size: 3, contentType: 'image/png',
+            accessUrl: '/api/memos/attachments/a', createdAt: memo.createdAt,
+          });
+          memo.version++;
+          return json(route, { detail: '会话已过期' }, 401);
+        }
+        const body = request.postDataBuffer()!.toString();
+        expect(body).toContain('b.png');
+        if (expiredAt === '图片上传') expect(body).not.toContain('a.png');
+      }
+      return json(route, memo);
+    });
+    await page.goto('/memory?q=原文');
+    await page.locator('.memo-list-item').click();
+    await page.locator('.business-modal-heading .ant-btn-primary').click();
+    const editor = page.locator('.memo-editor-textarea');
+    await editor.fill('本地草稿');
+    await page.locator('input[type=file]').setInputFiles(['a.png', 'b.png'].map((name) => ({
+      name, mimeType: 'image/png', buffer: Buffer.from('png'),
+    })));
+    const save = page.locator('.memo-modal-actions .ant-btn-primary');
+    await save.click();
+    await page.getByRole('button', { name: /^确\s*定$/ }).click();
+    await page.getByLabel('账号').fill('admin');
+    await page.getByLabel('密码').fill('secret');
+    await page.getByRole('button', { name: /登\s*录/ }).click();
+    await expect(editor).toHaveValue('本地草稿');
+    await expect(page.locator('.memo-pending-files')).toContainText('b.png');
+    await expect(page.locator('.memo-pending-files .ant-tag')).toHaveCount(expiredAt === '图片上传' ? 1 : 2);
+    if (expiredAt === '正文冲突') {
+      await expect(save).toBeDisabled();
+      await expect(page.locator('.memo-modal-body pre')).toHaveText('其他改动');
+      await page.getByRole('button', { name: '保留草稿' }).click();
+    }
+    await save.click();
+    await expect(editor).toHaveCount(0);
+    expect(patches).toBe(expiredAt === '图片上传' ? 1 : 2);
+    await page.reload();
+    await expect(page.locator('.memo-list-item')).toBeVisible();
+    await expect(editor).toHaveCount(0);
+  });
+}
+
 test('restores an unauthenticated deep link after login', async ({ page }) => {
   await mockTradingCloud(page, false);
   await page.goto('/trading/trades?status=open');

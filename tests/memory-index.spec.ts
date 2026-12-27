@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import memoryRoutes from '#/router/routes/modules/memory';
 import MemoryIndex from '#/views/memory/index.vue';
+import { readDraft, writeDraft } from '#/views/memory/memo-draft';
 
 const api = vi.hoisted(() => ({
   apiUrl: vi.fn((path: string) => `http://localhost:8000${path}`),
@@ -17,6 +18,12 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('#/api', () => api);
+vi.mock('#/store', () => ({ useAuthStore: () => ({ currentUser: { username: 'admin' } }) }));
+vi.mock('#/views/memory/memo-draft', async (importOriginal) => ({
+  ...await importOriginal<typeof import('#/views/memory/memo-draft')>(),
+  readDraft: vi.fn(),
+  writeDraft: vi.fn(),
+}));
 vi.mock('#/api/request', () => ({ apiUrl: (path: string) => `http://localhost:8000${path}` }));
 
 function clickElement(element: Element) {
@@ -77,7 +84,33 @@ describe('memory index', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    sessionStorage.clear();
     document.body.innerHTML = '';
+  });
+
+  it('only restores the current account and warns when browser storage fails', async () => {
+    sessionStorage.setItem('memo-editor:other', 'other-memo');
+    api.listMemos.mockResolvedValue({ items: [], total: 0, page: 1, hasMore: false });
+    api.getMemo.mockResolvedValue(detailMemo);
+    const router = createRouter({ history: createMemoryHistory(), routes: memoryRoutes });
+    await router.push('/memory');
+    const options = { attachTo: document.body, global: { plugins: [router] } };
+    const wrapper = mount(MemoryIndex, options);
+    await flushPromises();
+    expect(api.getMemo).not.toHaveBeenCalled();
+    wrapper.unmount();
+
+    sessionStorage.setItem('memo-editor:admin', detailMemo.id);
+    vi.mocked(readDraft).mockResolvedValueOnce({
+      baseText: detailMemo.text, text: '本地草稿', files: [], version: 1,
+    });
+    vi.mocked(writeDraft).mockRejectedValueOnce(new Error('QuotaExceededError'));
+    const restored = mount(MemoryIndex, options);
+    await flushPromises();
+    expect(readDraft).toHaveBeenCalledWith('admin', detailMemo.id);
+    expect(document.querySelector('textarea')?.value).toBe('本地草稿');
+    expect(document.body.textContent).toContain('本地草稿保存失败');
+    restored.unmount();
   });
 
   it('loads the timeline with the default last thirty days date range', async () => {

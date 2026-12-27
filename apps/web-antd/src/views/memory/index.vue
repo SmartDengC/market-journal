@@ -1,7 +1,8 @@
 <script lang="ts" setup>
 import type { Memo } from '#/shared/types/memory';
+import type { MemoDraft } from './memo-draft';
 
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { EditOutlined, PushpinOutlined } from '@ant-design/icons-vue';
@@ -33,9 +34,15 @@ import MarkdownDocument from '#/components/markdown-document.vue';
 import PageFrame from '#/components/page-frame.vue';
 import { confirmDiscardChanges } from '#/lib/confirm-discard-changes';
 import { currentTradingDate, errorMessage, formatTradingDateTime } from '#/lib/trading';
+import { useAuthStore } from '#/store';
+
+import { readDraft, reconcileDraft, writeDraft } from './memo-draft';
 
 const route = useRoute();
 const router = useRouter();
+// A 401 clears the session before the failed request reaches the editor.
+const username = useAuthStore().currentUser!.username;
+const resumeKey = `memo-editor:${username}`;
 const defaultTo = currentTradingDate();
 const defaultFrom = shiftTradingDate(defaultTo, -30);
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '');
@@ -59,11 +66,50 @@ const detailLoading = ref(false);
 const detailSaving = ref(false);
 const detailError = ref('');
 const detailFiles = ref<File[]>([]);
+const draftStatus = ref('');
+const draftError = ref('');
+const conflict = ref(false);
+let uploadingFrom: string[] | undefined;
+let baseVersion = 0;
+let revision = 0;
 let controller: AbortController | undefined;
 
 const detailDirty = computed(
-  () => detailModel.text !== detailInitialText.value || detailFiles.value.length > 0
+  () => conflict.value || detailModel.text !== detailInitialText.value || detailFiles.value.length > 0
 );
+
+function currentDraft(): MemoDraft {
+  return {
+    baseText: detailInitialText.value,
+    files: [...detailFiles.value],
+    text: detailModel.text,
+    uploadingFrom,
+    version: baseVersion,
+  };
+}
+
+async function persistDraft() {
+  const id = selectedMemoId.value;
+  const current = ++revision;
+  const draft = detailDirty.value ? currentDraft() : undefined;
+  draftStatus.value = draft ? '正在保存本地草稿…' : '';
+  try {
+    await writeDraft(username, id, draft);
+    if (current !== revision) return;
+    if (draft) sessionStorage.setItem(resumeKey, id);
+    else if (sessionStorage.getItem(resumeKey) === id) sessionStorage.removeItem(resumeKey);
+    draftError.value = '';
+    draftStatus.value = draft ? '已保存到本地草稿' : '';
+  } catch {
+    if (current !== revision) return;
+    draftStatus.value = '';
+    draftError.value = '本地草稿保存失败，离开页面前请备份正文和附件。';
+  }
+}
+
+watch([() => detailModel.text, detailFiles], () => {
+  if (editOpen.value && !detailSaving.value) void persistDraft();
+}, { flush: 'sync' });
 
 function shiftTradingDate(value: string, days: number) {
   const date = new Date(`${value}T00:00:00+08:00`);
@@ -163,7 +209,7 @@ function onDetailFiles(fileList: File[]) {
   detailError.value = '';
 }
 
-async function openMemo(id: string) {
+async function openMemo(id: string, resume = false) {
   selectedMemoId.value = id;
   detailOpen.value = true;
   editOpen.value = false;
@@ -179,6 +225,8 @@ async function openMemo(id: string) {
     selectedMemo.value = result;
     detailModel.text = result.text;
     detailInitialText.value = result.text;
+    baseVersion = result.version;
+    if (resume) await editMemo(true);
   } catch (error_) {
     if (selectedMemoId.value === id) detailError.value = errorMessage(error_);
   } finally {
@@ -191,13 +239,60 @@ function closeMemo() {
 }
 
 async function closeEditor() {
+  if (detailSaving.value) return;
   if (detailDirty.value && !(await confirmDiscardChanges('Memo 还有未保存的修改，确定关闭吗？'))) return;
   editOpen.value = false;
+  conflict.value = false;
+  uploadingFrom = undefined;
+  detailFiles.value = [];
+  detailModel.text = selectedMemo.value!.text;
+  detailInitialText.value = detailModel.text;
+  await persistDraft();
 }
 
-function editMemo() {
+async function editMemo(resume = false) {
+  const memo = selectedMemo.value;
+  if (!memo) return;
+  draftError.value = '';
+  draftStatus.value = '';
+  conflict.value = false;
+  uploadingFrom = undefined;
+  try {
+    const draft = await readDraft(username, memo.id);
+    if (selectedMemo.value !== memo || !detailOpen.value) return;
+    if (draft) {
+      restoreDraft(draft, memo);
+      await persistDraft();
+      message.info(detailDirty.value ? '已恢复本地草稿' : 'Memo 已保存');
+    } else if (resume) {
+      sessionStorage.removeItem(resumeKey);
+      return;
+    }
+  } catch {
+    draftError.value = '无法读取本地草稿，请检查浏览器存储设置。';
+  }
   detailOpen.value = false;
   editOpen.value = true;
+}
+
+function restoreDraft(draft: MemoDraft, memo: Memo) {
+  const restored = reconcileDraft(draft, memo);
+  selectedMemo.value = memo;
+  detailModel.text = restored.text;
+  detailFiles.value = restored.files;
+  conflict.value = restored.conflict;
+  detailInitialText.value = restored.conflict ? draft.baseText : memo.text;
+  baseVersion = restored.conflict ? draft.version : memo.version;
+  uploadingFrom = undefined;
+}
+
+function resolveConflict(useServer: boolean) {
+  const memo = selectedMemo.value!;
+  detailInitialText.value = memo.text;
+  baseVersion = memo.version;
+  conflict.value = false;
+  if (useServer) detailModel.text = memo.text;
+  void persistDraft();
 }
 
 function clearMemo() {
@@ -210,7 +305,7 @@ function clearMemo() {
 }
 
 async function saveMemo() {
-  if (!selectedMemo.value || detailSaving.value) return;
+  if (!selectedMemo.value || detailSaving.value || conflict.value) return;
   if (
     detailModel.text.trim().length === 0 &&
     selectedMemo.value.attachments.length === 0 &&
@@ -223,7 +318,14 @@ async function saveMemo() {
   detailSaving.value = true;
   detailError.value = '';
   try {
+    await persistDraft();
     let updated = selectedMemo.value;
+    if (uploadingFrom) {
+      updated = await getMemo(updated.id);
+      restoreDraft(currentDraft(), updated);
+      await persistDraft();
+      if (conflict.value) return;
+    }
     if (detailModel.text !== detailInitialText.value) {
       updated = await updateMemo(selectedMemo.value.id, {
         text: detailModel.text,
@@ -231,17 +333,35 @@ async function saveMemo() {
       });
     }
     if (detailFiles.value.length > 0) {
+      selectedMemo.value = updated;
+      detailModel.text = updated.text;
+      detailInitialText.value = updated.text;
+      baseVersion = updated.version;
+      uploadingFrom = updated.attachments.map((item) => item.id);
+      await persistDraft();
       updated = await uploadMemoAttachments(updated.id, detailFiles.value);
     }
     selectedMemo.value = updated;
     detailModel.text = updated.text;
     detailInitialText.value = updated.text;
     detailFiles.value = [];
+    uploadingFrom = undefined;
+    await persistDraft();
     message.success('Memo 已保存');
     editOpen.value = false;
     detailOpen.value = true;
     await load(page.value);
   } catch (error_) {
+    if (error_ instanceof Error && 'status' in error_ && error_.status === 409) {
+      try {
+        const latest = await getMemo(selectedMemoId.value);
+        restoreDraft(currentDraft(), latest);
+        await persistDraft();
+        if (conflict.value) return;
+      } catch (refreshError) {
+        error_ = refreshError;
+      }
+    }
     detailError.value = errorMessage(error_) || '保存 Memo 失败';
     message.error(detailError.value);
   } finally {
@@ -296,7 +416,15 @@ function removeMemo() {
   });
 }
 
-onMounted(() => void load());
+onMounted(() => {
+  void load();
+  try {
+    const id = sessionStorage.getItem(resumeKey);
+    if (id) void openMemo(id, true);
+  } catch {
+    message.warning('无法读取本地草稿，请检查浏览器存储设置。');
+  }
+});
 onBeforeUnmount(() => controller?.abort());
 </script>
 
@@ -398,7 +526,7 @@ onBeforeUnmount(() => controller?.abort());
             >
               <PushpinOutlined />{{ selectedMemo.pinned ? '取消固定' : '固定' }}
             </Button>
-            <Button type="primary" @click="editMemo"><EditOutlined />编辑</Button>
+            <Button type="primary" @click="editMemo()"><EditOutlined />编辑</Button>
             <Button danger @click="removeMemo">删除</Button>
           </div>
         </div>
@@ -412,7 +540,7 @@ onBeforeUnmount(() => controller?.abort());
         title="读取 Memo 失败"
         :sub-title="detailError"
       >
-        <template #extra><Button @click="openMemo(selectedMemoId)">重试</Button></template>
+        <template #extra><Button @click="openMemo(selectedMemoId, true)">重试</Button></template>
       </Result>
       <div v-else-if="selectedMemo" class="memo-detail-content">
         <section class="market-panel memo-content-panel">
@@ -459,15 +587,25 @@ onBeforeUnmount(() => controller?.abort());
       </template>
 
       <div v-if="selectedMemo" class="memo-modal-body">
+        <div v-if="conflict" role="alert">
+          <strong>服务端正文已更新，请对照下方草稿选择要保留的内容。</strong>
+          <pre style="white-space: pre-wrap; overflow-wrap: anywhere">{{ selectedMemo.text }}</pre>
+          <Button @click="resolveConflict(false)">保留草稿</Button>
+          <Button @click="resolveConflict(true)">使用服务端正文</Button>
+        </div>
         <textarea
           v-model="detailModel.text"
+          :disabled="detailSaving"
           class="memo-editor-textarea"
           rows="10"
           placeholder="写下一段文字"
         ></textarea>
+        <p v-if="draftError" class="form-alert" role="alert">{{ draftError }}</p>
+        <span v-else-if="draftStatus" class="muted" role="status">{{ draftStatus }}</span>
         <p v-if="detailError" class="form-alert" role="alert">{{ detailError }}</p>
         <div class="memo-upload-row">
           <Upload
+            :disabled="detailSaving"
             :before-upload="
               (file) => {
                 onDetailFiles([file]);
@@ -485,7 +623,7 @@ onBeforeUnmount(() => controller?.abort());
           <Tag
             v-for="file in detailFiles"
             :key="`${file.name}-${file.size}`"
-            closable
+            :closable="!detailSaving"
             @close="detailFiles = detailFiles.filter((item) => item !== file)"
           >
             {{ file.name }} · {{ formatBytes(file.size) }}
@@ -516,7 +654,7 @@ onBeforeUnmount(() => controller?.abort());
       <template #footer>
         <div v-if="selectedMemo" class="memo-modal-actions">
           <Button @click="closeEditor">关闭</Button>
-          <Button type="primary" :loading="detailSaving" @click="saveMemo">保存</Button>
+          <Button type="primary" :disabled="conflict" :loading="detailSaving" @click="saveMemo">保存</Button>
         </div>
       </template>
     </Modal>
