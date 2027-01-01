@@ -149,12 +149,6 @@ test('restores an unauthenticated deep link after login', async ({ page }) => {
 
 test('uses the daily review archive as the home page', async ({ page }) => {
   await mockTradingCloud(page, false);
-  const marketRequests: string[] = [];
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/api/market/')) {
-      marketRequests.push(request.url());
-    }
-  });
 
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);
@@ -176,7 +170,6 @@ test('uses the daily review archive as the home page', async ({ page }) => {
   await expect(dailyArchive).toBeVisible();
   await page.goto('/');
   await expect(dailyArchive).toBeVisible();
-  expect(marketRequests).toEqual([]);
 });
 
 test('opens a protected SPA route directly and renders its empty state', async ({ page }) => {

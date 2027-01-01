@@ -3,8 +3,6 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from time import perf_counter
 from typing import Annotated
 
@@ -18,7 +16,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from app.config import get_settings
 from app.database import get_db
 from app.errors import install_error_handlers
-from app.routers import auth, market, memos, quant, reviews, rules, trading
+from app.routers import auth, memos, quant, reviews, rules, trading
 from app.storage import get_minio
 
 settings = get_settings()
@@ -45,13 +43,7 @@ if not any(isinstance(log_filter, HealthcheckAccessLogFilter) for log_filter in 
     access_logger.addFilter(HealthcheckAccessLogFilter())
 
 
-@asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    yield
-    await market.close_quote_client()
-
-
-app = FastAPI(title="Trading Cloud", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Trading Cloud", version="0.1.0")
 install_error_handlers(app)
 app.add_middleware(
     CORSMiddleware,
@@ -61,7 +53,6 @@ app.add_middleware(
     allow_headers=["Content-Type", "Accept", "X-Requested-With"],
 )
 app.include_router(auth.router)
-app.include_router(market.router)
 app.include_router(memos.router)
 app.include_router(quant.router)
 app.include_router(reviews.router)

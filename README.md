@@ -5,6 +5,15 @@
 
 从仓库根目录进入对应子目录执行开发命令。需要同时修改前后端时，可以从根目录提交两边的变更。
 
+服务器上用根目录 [`compose.yaml`](compose.yaml) 同时启动前端 Nginx 和 FastAPI。PostgreSQL 与 MinIO 继续用现成实例，不包含 Caddy。复制 [`.env.example`](.env.example) 为 `.env` 后：
+
+```bash
+docker compose config -q
+docker compose up -d --build
+```
+
+浏览器访问 `http://服务器IP:8090`。`/api` 由 Nginx 转发到 compose 内网的 `api:8000`。旧的 `api/deploy/aliyun/compose.yaml` 与 `web/deploy/tencent/compose.frontend.yaml` 已被这份文件取代。
+
 ## 前端
 
 ```bash

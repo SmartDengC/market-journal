@@ -1,3 +1,4 @@
+# Superseded by the repo-root compose.yaml. Kept for reference only.
 name: trading-api
 
 services:

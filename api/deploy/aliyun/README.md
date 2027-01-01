@@ -1,6 +1,6 @@
-# 阿里云 API 部署
+# 阿里云 API 部署（已取代）
 
-本目录在阿里云上部署 **FastAPI API + Caddy 反向代理**。数据库（PostgreSQL）和对象存储（MinIO）都在腾讯云，本目录不部署它们。阿里云通过公网连接腾讯云的 PostgreSQL（`:5432`）和 MinIO（`:9000`）。
+生产部署改用仓库根目录的 [`compose.yaml`](../../../compose.yaml)：同时启动前端 Nginx 和 FastAPI，不再使用本目录的 Caddy。PostgreSQL 和 MinIO 仍在腾讯云。本目录文件仅作历史参考。
 
 ```text
 浏览器 -> 前端服务器:8090 -> hahadeng.cn/api/* -> 阿里云 Caddy:443 -> FastAPI:8000
@@ -156,16 +156,7 @@ docker compose up -d --build      # 代码更新后重建并重启
 
 ```dotenv
 TRADING_FRONTEND_ORIGINS=https://se.vdcc.cn,http://FRONTEND_PUBLIC_IP:8090,http://localhost:8080
-TRADING_SINA_QUOTES_URL=http://FRONTEND_PUBLIC_IP:8091/sina-quotes/{symbols}
 ```
-
-由于部分阿里云出口 IP 会被新浪行情接口拒绝，行情请求经腾讯云前端的受限中继转发。将以下配置加入 `.env`（`FRONTEND_PUBLIC_IP` 替换为腾讯云前端公网 IP）：
-
-```dotenv
-TRADING_SINA_QUOTES_URL=http://FRONTEND_PUBLIC_IP:8091/sina-quotes/{symbols}
-```
-
-腾讯云安全组的 TCP 8091 必须仅允许本 API 服务器公网出口 IP 访问。
 
 注意 CORS origin 必须包含协议，`localhost:8080` 要写成 `http://localhost:8080`。修改后执行：
 

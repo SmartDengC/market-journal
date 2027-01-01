@@ -1,0 +1,75 @@
+name: market-journal
+
+services:
+  migrate:
+    image: trading-cloud-api:production
+    pull_policy: never
+    container_name: market-journal-migrate
+    build:
+      context: ./api
+      args:
+        UV_DEFAULT_INDEX: ${UV_DEFAULT_INDEX:-https://pypi.org/simple}
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env
+    healthcheck:
+      disable: true
+    mem_limit: 1250m
+    cpus: 1.5
+    networks: [app]
+
+  api:
+    image: trading-cloud-api:production
+    pull_policy: never
+    container_name: market-journal-api
+    build:
+      context: ./api
+      args:
+        UV_DEFAULT_INDEX: ${UV_DEFAULT_INDEX:-https://pypi.org/simple}
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://localhost:8000/health/ready', timeout=5).close()
+      interval: 15s
+      timeout: 8s
+      retries: 20
+      start_period: 15s
+    mem_limit: 1250m
+    cpus: 1.5
+    networks: [app]
+
+  frontend:
+    image: market-diary-frontend:production
+    pull_policy: never
+    container_name: market-journal-frontend
+    build:
+      context: ./web
+      dockerfile: scripts/deploy/Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org/}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-8090}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "--quiet", "http://localhost:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    mem_limit: 512m
+    cpus: 1
+    networks: [app]
+
+networks:
+  app:
+    driver: bridge

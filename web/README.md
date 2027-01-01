@@ -95,76 +95,25 @@ pnpm run check
 
 ## 服务器 Docker 部署
 
-前端可以部署在独立服务器，浏览器访问前端服务器的地址，Nginx 再把同源的 `/api/*` 转发到已部署的 Trading Cloud Caddy。物理服务器不同，但浏览器只看到一个 origin，因此现有 HttpOnly 会话 Cookie、附件和 Excel 下载不需要改成跨域调用。
-
-### 前端服务器
-
-在 `deploy/tencent` 目录准备 Compose 参数。`BACKEND_API_HOST` 只填写后端 Caddy 的域名，不要填写 `https://` 或路径：
+前后端用仓库根目录的 `compose.yaml` 一起启动。浏览器只访问前端 Nginx（默认 `:8090`），`/api/*` 在 compose 内网转发到 `http://api:8000`。PostgreSQL 和 MinIO 仍是外部服务。`deploy/tencent/compose.frontend.yaml` 已被根目录 compose 取代。
 
 ```bash
-cd deploy/tencent
 cp .env.example .env
-export BACKEND_API_HOST=hahadeng.cn
-export FRONTEND_PORT=8090
-export SINA_RELAY_PORT=8091
-export SINA_RELAY_ALLOW_IP=8.137.124.148
-
-docker compose -f compose.frontend.yaml config
-docker compose -f compose.frontend.yaml build frontend
-docker compose -f compose.frontend.yaml up -d
-docker compose -f compose.frontend.yaml ps
+# 填写 TRADING_DATABASE_URL、MinIO、管理员 hash、登录私钥，以及前端公网 Origin
+docker compose config -q
+docker compose up -d --build
+docker compose ps
 ```
 
-#### 更新前端镜像
-
-前端是静态文件，修改 Vue 代码、`apps/web-antd/.env.production` 或构建配置后，必须重新构建镜像；仅重启容器不会更新已经复制到 Nginx 镜像中的文件。服务器上同步最新代码后执行：
+验证：
 
 ```bash
-cd ~/github/stock-exchange-reviews
-git pull --ff-only
-
-cd deploy/tencent
-docker compose -f compose.frontend.yaml config &&
-  docker compose -f compose.frontend.yaml build --no-cache frontend &&
-  docker compose -f compose.frontend.yaml up -d --force-recreate --wait frontend &&
-  docker image prune -f --filter 'label=com.docker.compose.project=market-diary-frontend' &&
-  docker compose -f compose.frontend.yaml ps
+curl -I http://127.0.0.1:8090
+curl -i http://127.0.0.1:8090/api/health/live
+curl -i http://127.0.0.1:8090/api/health/ready
 ```
 
-服务器上的 Compose 需支持 `up --wait`。前端通过健康检查后，更新流程才会清理带有 `market-diary-frontend` 项目标签的悬空镜像。首次执行前，可核对当前镜像的项目标签和待清理镜像。
-
-```bash
-docker image inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' market-diary-frontend:production
-docker image ls --filter dangling=true --filter 'label=com.docker.compose.project=market-diary-frontend'
-```
-
-如果构建前已经空间不足，先用 `docker system df` 查看可回收空间。列表中已有待清理镜像时，可在构建前执行同一条过滤清理命令。
-
-检查镜像内的生产页面标题，确认构建阶段已经替换 Vite 环境变量：
-
-```bash
-docker compose -f compose.frontend.yaml exec frontend \
-  grep -o '<title>[^<]*</title>' /usr/share/nginx/html/index.html
-```
-
-应输出 `<title>市场日记 · 研究终端</title>`。部署后浏览器如仍显示旧页面，可执行强制刷新（`Ctrl + Shift + R`）。
-
-验证静态页面和同源 API 代理：
-
-```bash
-curl -I http://前端服务器IP:8090
-curl -i http://前端服务器IP:8090/api/health/live
-```
-
-行情中继监听前端服务器的 `8091` 端口，仅允许阿里云 API 出口 IP `8.137.124.148` 访问。腾讯云安全组也必须只对该 `/32` 地址放行 TCP 8091；从阿里云验证：
-
-```bash
-curl -i http://前端服务器IP:8091/sina-quotes/sh000001
-```
-
-Trading Cloud 后端通过 `TRADING_SINA_QUOTES_URL=http://前端服务器IP:8091/sina-quotes/{symbols}` 使用该中继。
-
-前端镜像构建时会把 `BACKEND_API_HOST` 注入 Nginx。普通 API 请求读取超时为 120 秒，附件上传、附件下载和 Excel 导出为 300 秒。
+前端是静态文件，修改 Vue 代码后必须重新构建镜像。普通 API 请求读取超时为 120 秒，附件上传、附件下载和 Excel 导出为 300 秒。
 
 ### 登录传输安全说明
 
@@ -188,27 +137,16 @@ TRADING_SESSION_SECURE=true
 
 修改后重启后端 API 和前端代理；浏览器开发者工具中 `window.isSecureContext` 应为 `true`。
 
-### 后端服务器
-
-在 `trading-cloud/deploy/aliyun/.env` 中填写前端服务器的实际公开地址：
+根目录 `.env` 中的前端 Origin 示例：
 
 ```dotenv
-TRADING_FRONTEND_ORIGINS=https://se.vdcc.cn,http://前端服务器IP:8090,http://localhost:8080
+TRADING_FRONTEND_ORIGINS=https://se.vdcc.cn,http://前端服务器IP:8090
 TRADING_PUBLIC_BASE_URL=http://前端服务器IP:8090
 TRADING_SESSION_COOKIE_DOMAIN=
 TRADING_SESSION_SECURE=false
 ```
 
-修改后重建容器配置：
-
-```bash
-cd trading-cloud/deploy/aliyun
-docker compose up -d --force-recreate api caddy
-docker compose ps
-docker compose logs --tail=100 api caddy
-```
-
-`SESSION_SECURE=false` 只适用于临时 HTTP IP、内网或 VPN。公网正式部署应给前端服务器绑定域名并启用 HTTPS，然后将两个地址改为 HTTPS 域名、恢复 `TRADING_SESSION_SECURE=true`。后端 FastAPI 的 8000 端口继续不对外暴露，后端防火墙可只允许前端服务器访问 443。
+`SESSION_SECURE=false` 只适用于临时 HTTP IP、内网或 VPN。公网正式部署应给前端绑定域名并启用 HTTPS，然后将两个地址改为 HTTPS 域名、恢复 `TRADING_SESSION_SECURE=true`。FastAPI 的 8000 端口不映射到宿主机。
 
 ## Vercel 部署
 
@@ -235,4 +173,4 @@ TRADING_SESSION_SECURE=true
 TRADING_SESSION_COOKIE_DOMAIN=
 ```
 
-修改后需重启 FastAPI。Cookie 继续保持 HttpOnly、Secure、SameSite=Lax 和 host-only。阿里云只公开 Caddy 的 80/443，FastAPI 的 8000 不映射到宿主机。双云部署步骤见 `trading-cloud/deploy/README.md`。切换前应保留上一个 Vercel 部署作为回滚点。
+修改后需重启 FastAPI。Cookie 继续保持 HttpOnly、Secure、SameSite=Lax 和 host-only。根目录 compose 只公开前端 `:8090`，FastAPI 的 8000 不映射到宿主机。切换前应保留上一个 Vercel 部署作为回滚点。

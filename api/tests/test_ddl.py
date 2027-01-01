@@ -9,8 +9,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_business_ddl_contains_every_migrated_table() -> None:
     ddl = (ROOT / "sql/business_schema.sql").read_text(encoding="utf-8")
-    for table in (*BUSINESS_TABLE_NAMES, "auth_sessions", "market_quote_configs"):
+    for table in (*BUSINESS_TABLE_NAMES, "auth_sessions"):
         assert f"CREATE TABLE {table} (" in ddl
+    assert "CREATE TABLE market_quote_configs (" not in ddl
+    seed = (ROOT / "sql/business_seed.sql").read_text(encoding="utf-8")
+    assert "market_quote_configs" not in seed
     assert "blob_url" not in ddl
     assert "object_key text NOT NULL" in ddl
     assert "CREATE TABLE trading_rules (" in ddl
@@ -55,6 +58,14 @@ def test_trading_rule_null_normalization_migration_exists() -> None:
     ).read_text(encoding="utf-8")
     assert "UPDATE trading_rules SET rule_type = '' WHERE rule_type IS NULL" in migration
     assert "ALTER TABLE trading_rules ALTER COLUMN rule_type SET NOT NULL" in migration
+
+
+def test_drop_market_quote_configs_migration_exists() -> None:
+    migration = (
+        ROOT / "alembic/versions/0012_drop_market_quote_configs.py"
+    ).read_text(encoding="utf-8")
+    assert "DROP TABLE IF EXISTS market_quote_configs" in migration
+    assert 'down_revision = "0011_normalize_trading_rule_text"' in migration
 
 
 def test_seed_is_separate_and_idempotent() -> None:
