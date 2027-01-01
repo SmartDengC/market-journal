@@ -11,7 +11,8 @@ depends_on = None
 
 
 def upgrade() -> None:
-    path = Path(__file__).resolve().parents[2] / "sql" / "memory_schema.sql"
+    # api/sql/memory_schema.sql tracks head and already includes pinned_at.
+    path = Path(__file__).resolve().parents[1] / "sql" / "0002_memory_schema.sql"
     connection = op.get_bind()
     for statement in path.read_text(encoding="utf-8").split(";"):
         statement = statement.strip()

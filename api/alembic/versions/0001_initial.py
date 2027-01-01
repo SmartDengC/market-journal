@@ -23,9 +23,10 @@ def execute_sql_file(path: Path) -> None:
 
 
 def upgrade() -> None:
-    schema_path = Path(__file__).resolve().parents[2] / "sql" / "business_schema.sql"
+    # api/sql/*.sql tracks head and already contains later revisions' objects.
+    schema_path = Path(__file__).resolve().parents[1] / "sql" / "0001_business_schema.sql"
     execute_sql_file(schema_path)
-    execute_sql_file(schema_path.with_name("business_seed.sql"))
+    execute_sql_file(schema_path.with_name("0001_business_seed.sql"))
 
 
 def downgrade() -> None:
@@ -39,7 +40,6 @@ def downgrade() -> None:
         "trading_rules",
         "daily_reviews",
         "trades",
-        "trade_executions",
         "research_reviews",
     ):
         op.execute(f'DROP TABLE "{table}" CASCADE')

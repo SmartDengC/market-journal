@@ -18,6 +18,37 @@ def test_business_ddl_contains_every_migrated_table() -> None:
     assert "rule_type text NOT NULL DEFAULT ''" in ddl
 
 
+def test_initial_migrations_use_revision_pinned_sql() -> None:
+    initial = (ROOT / "alembic/versions/0001_initial.py").read_text(encoding="utf-8")
+    memos = (ROOT / "alembic/versions/0002_memos.py").read_text(encoding="utf-8")
+    assert ' / "sql" / "0001_business_schema.sql"' in initial
+    assert 'with_name("0001_business_seed.sql")' in initial
+    assert ' / "sql" / "0002_memory_schema.sql"' in memos
+    assert ' / "sql" / "business_schema.sql"' not in initial
+    assert ' / "sql" / "memory_schema.sql"' not in memos
+
+
+def test_pinned_0001_sql_omits_later_objects() -> None:
+    ddl = (ROOT / "alembic/sql/0001_business_schema.sql").read_text(encoding="utf-8")
+    seed = (ROOT / "alembic/sql/0001_business_seed.sql").read_text(encoding="utf-8")
+    for table in (
+        "trade_executions",
+        "market_quote_configs",
+        "quant_strategies",
+        "quant_backtests",
+    ):
+        assert f"CREATE TABLE {table} (" not in ddl
+    assert "rule_type" not in ddl
+    assert "comment text" not in ddl
+    assert "market_quote_configs" not in seed
+
+
+def test_pinned_0002_sql_omits_pinning() -> None:
+    ddl = (ROOT / "alembic/sql/0002_memory_schema.sql").read_text(encoding="utf-8")
+    assert "pinned_at" not in ddl
+    assert "memos_owner_pinned_idx" not in ddl
+
+
 def test_trading_rule_null_normalization_migration_exists() -> None:
     migration = (
         ROOT / "alembic/versions/0011_normalize_trading_rule_text.py"
