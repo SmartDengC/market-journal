@@ -2,12 +2,19 @@
 import type { Memo } from '#/shared/types/memory';
 import type { MemoDraft } from './memo-draft';
 
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { EditOutlined, PushpinOutlined } from '@ant-design/icons-vue';
+import {
+  EditOutlined,
+  PlusOutlined,
+  PushpinOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+} from '@ant-design/icons-vue';
 import {
   Button,
+  Card,
   DatePicker,
   Empty,
   Image,
@@ -18,6 +25,7 @@ import {
   Result,
   Skeleton,
   Tag,
+  Tooltip,
   Upload,
 } from 'ant-design-vue';
 
@@ -31,7 +39,6 @@ import {
   uploadMemoAttachments,
 } from '#/api';
 import MarkdownDocument from '#/components/markdown-document.vue';
-import PageFrame from '#/components/page-frame.vue';
 import { confirmDiscardChanges } from '#/lib/confirm-discard-changes';
 import { currentTradingDate, errorMessage, formatTradingDateTime } from '#/lib/trading';
 import { useAuthStore } from '#/store';
@@ -49,14 +56,18 @@ const DRAFT_DEBOUNCE_MS = 250;
 const defaultTo = currentTradingDate();
 const defaultFrom = shiftTradingDate(defaultTo, -30);
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '');
-const appliedQuery = ref(query.value);
 const from = ref(typeof route.query.from === 'string' ? route.query.from : defaultFrom);
 const to = ref(typeof route.query.to === 'string' ? route.query.to : defaultTo);
+const appliedFilters = ref({
+  from: from.value || undefined,
+  q: query.value || undefined,
+  to: to.value || undefined,
+});
 const page = ref(Math.max(1, Number(route.query.page) || 1));
 const pageSize = ref(20);
 const items = ref<Memo[]>([]);
 const total = ref(0);
-const hasMore = ref(false);
+const results = useTemplateRef<HTMLDivElement>('results');
 const loading = ref(true);
 const error = ref('');
 const selectedMemoId = ref('');
@@ -164,11 +175,9 @@ async function load(targetPage = page.value) {
   try {
     const result = await listMemos(
       {
-        from: from.value || undefined,
+        ...appliedFilters.value,
         page: targetPage,
         pageSize: pageSize.value,
-        q: appliedQuery.value || undefined,
-        to: to.value || undefined,
       },
       nextController.signal
     );
@@ -176,9 +185,11 @@ async function load(targetPage = page.value) {
     items.value = result.items;
     page.value = result.page;
     total.value = result.total;
-    hasMore.value = result.hasMore;
+    if (results.value) results.value.scrollTop = 0;
   } catch (error_) {
-    if (!isCanceledRequest(error_)) error.value = errorMessage(error_);
+    if (!nextController.signal.aborted && !isCanceledRequest(error_)) {
+      error.value = errorMessage(error_);
+    }
   } finally {
     if (controller === nextController) {
       controller = undefined;
@@ -188,26 +199,27 @@ async function load(targetPage = page.value) {
 }
 
 async function applyQuery() {
-  appliedQuery.value = query.value.trim();
-  page.value = 1;
-  await router.replace({
-    query: {
-      from: from.value || undefined,
-      q: appliedQuery.value || undefined,
-      to: to.value || undefined,
-    },
-  });
-  await load(1);
+  appliedFilters.value = {
+    from: from.value || undefined,
+    q: query.value.trim() || undefined,
+    to: to.value || undefined,
+  };
+  await changePage(1);
+}
+
+function resetFilters() {
+  query.value = '';
+  from.value = defaultFrom;
+  to.value = defaultTo;
+  return applyQuery();
 }
 
 async function changePage(value: number) {
   page.value = value;
   await router.replace({
     query: {
-      from: from.value || undefined,
+      ...appliedFilters.value,
       page: value > 1 ? String(value) : undefined,
-      q: appliedQuery.value || undefined,
-      to: to.value || undefined,
     },
   });
   await load(value);
@@ -548,79 +560,105 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <PageFrame
-    kicker="MEMORY CENTER"
-    title="Memo 时间流"
-    subtitle="记录想法、资料和需要稍后整理的内容。"
-  >
-    <template #actions>
-      <Button type="primary" @click="router.push('/memory/new')">新建 Memo</Button>
-    </template>
-
-    <section class="market-panel memo-filter-bar">
-      <Input
-        v-model:value="query"
-        class="memo-search-input"
-        placeholder="搜索 Memo 正文或附件名"
-        @press-enter="applyQuery"
-      />
-      <DatePicker
-        v-model:value="from"
-        aria-label="开始日期"
-        class="memo-date-picker"
-        placeholder="开始日期"
-        value-format="YYYY-MM-DD"
-      />
-      <DatePicker
-        v-model:value="to"
-        aria-label="结束日期"
-        class="memo-date-picker"
-        placeholder="结束日期"
-        value-format="YYYY-MM-DD"
-      />
-      <Button :loading="loading" @click="applyQuery">查询</Button>
-    </section>
-
-    <Skeleton v-if="loading" active :paragraph="{ rows: 8 }" />
-    <Result v-else-if="error" status="error" title="读取 Memo 失败" :sub-title="error">
-      <template #extra><Button @click="load()">重试</Button></template>
-    </Result>
-    <section v-else class="market-panel memory-stream">
-      <div class="memory-stream-heading">
-        <strong>{{ total }}</strong><span>条记录</span>
+  <main id="main-content" class="memo-page">
+    <Card class="terminal-panel filter-panel archive-filter-card" :bordered="false">
+      <div class="filters-grid archive-filter-bar memo-filter-bar">
+        <Input
+          v-model:value="query"
+          aria-label="搜索 Memo 正文或附件名"
+          class="archive-search-input"
+          placeholder="搜索 Memo 正文或附件名"
+          allow-clear
+          @press-enter="applyQuery"
+        >
+          <template #prefix><SearchOutlined class="archive-search-icon" /></template>
+        </Input>
+        <DatePicker
+          v-model:value="from"
+          aria-label="开始日期"
+          placeholder="开始日期"
+          value-format="YYYY-MM-DD"
+        />
+        <DatePicker
+          v-model:value="to"
+          aria-label="结束日期"
+          placeholder="结束日期"
+          value-format="YYYY-MM-DD"
+        />
+        <div class="archive-filter-actions">
+          <Button type="primary" @click="applyQuery"><SearchOutlined />查询</Button>
+          <Button @click="resetFilters">重置</Button>
+        </div>
       </div>
-      <Empty v-if="items.length === 0" description="还没有 Memo 记录" />
-      <button
-        v-for="item in items"
-        :key="item.id"
-        type="button"
-        class="memo-list-item"
-        @click="openMemo(item.id)"
+    </Card>
+
+    <Card class="terminal-panel archive-panel" :bordered="false">
+      <header class="archive-card-toolbar">
+        <h1 id="memo-timeline-title" class="archive-card-title">Memo 时间流</h1>
+        <div class="archive-toolbar-actions">
+          <Button type="primary" @click="router.push('/memory/new')">
+            <PlusOutlined />新建 Memo
+          </Button>
+          <Tooltip title="刷新列表" placement="top">
+            <Button aria-label="刷新列表" :loading="loading" shape="circle" @click="load()">
+              <template #icon><ReloadOutlined /></template>
+            </Button>
+          </Tooltip>
+        </div>
+      </header>
+
+      <div
+        ref="results"
+        class="archive-results"
+        role="region"
+        aria-labelledby="memo-timeline-title"
+        :aria-busy="loading"
+        tabindex="0"
       >
-        <div class="memo-list-meta">
-          <Tag color="green">文本 Memo</Tag>
-          <Tag v-if="item.pinned" color="blue"><PushpinOutlined />已固定</Tag>
-          <span>{{ formatTradingDateTime(item.createdAt) }}</span>
+        <Skeleton v-if="loading" active :paragraph="{ rows: 8 }" />
+        <Result v-else-if="error" status="error" title="读取 Memo 失败" :sub-title="error">
+          <template #extra><Button @click="load()">重试</Button></template>
+        </Result>
+        <Empty v-else-if="items.length === 0" class="archive-empty" description="还没有 Memo 记录" />
+        <div v-else class="memory-stream">
+          <button
+            v-for="item in items"
+            :key="item.id"
+            type="button"
+            class="memo-list-item"
+            @click="openMemo(item.id)"
+          >
+            <div class="memo-list-meta">
+              <Tag color="green">文本 Memo</Tag>
+              <Tag v-if="item.pinned" color="blue"><PushpinOutlined />已固定</Tag>
+              <span class="archive-tabular">{{ formatTradingDateTime(item.createdAt) }}</span>
+            </div>
+            <p class="memo-list-preview">{{ item.text || '这条 Memo 只有附件。' }}</p>
+            <div v-if="item.attachments.length > 0" class="memo-attachment-summary">
+              <span>{{ item.attachments.length }} 个附件</span>
+              <span v-for="attachment in item.attachments.slice(0, 3)" :key="attachment.id">{{
+                attachment.fileName
+              }}</span>
+            </div>
+          </button>
         </div>
-        <p class="memo-list-preview">{{ item.text || '这条 Memo 只有附件。' }}</p>
-        <div v-if="item.attachments.length > 0" class="memo-attachment-summary">
-          <span>{{ item.attachments.length }} 个附件</span>
-          <span v-for="attachment in item.attachments.slice(0, 3)" :key="attachment.id">{{
-            attachment.fileName
-          }}</span>
-        </div>
-      </button>
-      <Pagination
-        v-if="total > 0 && total > pageSize"
-        :current="page"
-        :page-size="pageSize"
-        :total="total"
-        :show-size-changer="false"
-        show-less-items
-        @change="changePage"
-      />
-      <p v-if="total > 0 && !hasMore" class="memory-end">已显示全部记录</p>
-    </section>
+      </div>
+
+      <nav class="archive-pagination" aria-label="Memo 时间流分页">
+        <span class="archive-total archive-tabular">共 <strong>{{ total }}</strong> 条记录</span>
+        <Pagination
+          v-if="total > pageSize"
+          :current="page"
+          :disabled="loading || Boolean(error)"
+          :page-size="pageSize"
+          :total="total"
+          :show-size-changer="false"
+          responsive
+          show-less-items
+          @change="changePage"
+        />
+      </nav>
+    </Card>
 
     <Modal
       :open="detailOpen && accountActive"
@@ -778,5 +816,5 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </Modal>
-  </PageFrame>
+  </main>
 </template>

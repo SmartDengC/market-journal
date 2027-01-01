@@ -51,10 +51,20 @@ describe('pinned memory overview', () => {
 
     expect(api.listMemos).toHaveBeenNthCalledWith(1, { page: 1, pageSize: 50, pinned: true }, expect.any(AbortSignal));
     expect(api.listMemos).toHaveBeenNthCalledWith(2, { page: 2, pageSize: 50, pinned: true }, expect.any(AbortSignal));
-    expect(wrapper.findAll('.memo-pinned-card')).toHaveLength(2);
+    expect(wrapper.get('.archive-results').findAll('.memo-pinned-card')).toHaveLength(2);
+    expect(wrapper.get('footer.archive-pagination').text()).toContain('共 2 条记录');
     expect(wrapper.find('.memo-pinned-card .markdown-document').text()).toContain('完整固定 Memo');
     expect(wrapper.text()).toContain('这段正文不应该被摘要截断。');
     expect(wrapper.text()).toContain('第二条固定 Memo');
+
+    api.listMemos.mockResolvedValueOnce({ hasMore: false, items: [], page: 1, pageSize: 50, total: 0 });
+    await wrapper.get('button[aria-label="刷新列表"]').trigger('click');
+    await flushPromises();
+
+    expect(api.listMemos).toHaveBeenNthCalledWith(3, { page: 1, pageSize: 50, pinned: true }, expect.any(AbortSignal));
+    expect(wrapper.get('.archive-results').text()).toContain('暂无固定 Memo');
+    expect(wrapper.get('footer.archive-pagination').text()).toContain('共 0 条记录');
+    wrapper.unmount();
   });
 
   it('shows an empty state when no memo is pinned', async () => {
@@ -67,5 +77,6 @@ describe('pinned memory overview', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('暂无固定 Memo');
+    wrapper.unmount();
   });
 });

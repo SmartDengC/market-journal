@@ -70,18 +70,86 @@ describe('research review archive', () => {
     document.body.innerHTML = '';
   });
 
-  it('defaults the daily archive to one calendar month of Shanghai dates', async () => {
-    vi.setSystemTime(new Date('2026-03-30T17:00:00Z'));
-    try {
-      await mountArchive();
+  it('defaults the daily archive to querying all reviews without date bounds', async () => {
+    await mountArchive();
 
-      expect(api.listResearchReviews).toHaveBeenCalledWith(
-        expect.objectContaining({ dateFrom: '2026-02-28', dateTo: '2026-03-31' }),
-        expect.any(AbortSignal),
-      );
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(api.listResearchReviews).toHaveBeenCalledWith(
+      { dateFrom: undefined, dateTo: undefined, kind: 'daily', q: undefined },
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('supports resetting filters and refreshing from the toolbar', async () => {
+    const { router, wrapper } = await mountArchive();
+    const searchInput = wrapper.get('input[placeholder="搜索标题或正文"]');
+    await searchInput.setValue('黄金');
+    const queryButton = wrapper.findAll('button').find((button) => /^查\s*询$/.test(button.text()));
+    await queryButton!.trigger('click');
+    await flushPromises();
+
+    expect(api.listResearchReviews).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'daily', q: '黄金' }),
+      expect.any(AbortSignal),
+    );
+    expect(router.currentRoute.value.query.q).toBe('黄金');
+
+    const resetButton = wrapper.findAll('button').find((button) => /^重\s*置$/.test(button.text()));
+    await resetButton!.trigger('click');
+    await flushPromises();
+
+    expect(api.listResearchReviews).toHaveBeenLastCalledWith(
+      { dateFrom: undefined, dateTo: undefined, kind: 'daily', q: undefined },
+      expect.any(AbortSignal),
+    );
+    expect(router.currentRoute.value.query.q).toBeUndefined();
+
+    const refreshButton = wrapper.get('button[aria-label="刷新列表"]');
+    await refreshButton.trigger('click');
+    await flushPromises();
+
+    expect(api.listResearchReviews).toHaveBeenCalledTimes(4);
+  });
+
+  it('shows the total record count in the pagination footer', async () => {
+    api.listResearchReviews.mockResolvedValue([review]);
+    const { wrapper } = await mountArchive();
+
+    expect(wrapper.get('.archive-pagination .archive-total').text()).toContain('共 1 条记录');
+  });
+
+  it('opens the editor modal directly from the row edit icon with the latest review version', async () => {
+    const latestReview = { ...review, content: '# 最新版本正文', version: 3 };
+    api.getResearchReview.mockResolvedValueOnce(latestReview);
+    const { wrapper } = await mountArchive();
+
+    await wrapper.get('.archive-table tbody tr button[aria-label="编辑"]').trigger('click');
+    await flushPromises();
+
+    expect(api.getResearchReview).toHaveBeenCalledWith('daily', '2026-08-30');
+    expect(document.body.querySelector('.business-modal')).toBeNull();
+    expect(document.body.querySelector('.research-edit-modal')).not.toBeNull();
+    expect(
+      document.body.querySelector<HTMLTextAreaElement>('.research-edit-modal textarea')?.value,
+    ).toBe('# 最新版本正文');
+  });
+
+  it('deletes a review directly from the row delete icon after confirmation', async () => {
+    api.deleteResearchReview.mockResolvedValueOnce({ ok: true });
+    const { wrapper } = await mountArchive();
+
+    await wrapper.get('.archive-table tbody tr button[aria-label="删除"]').trigger('click');
+    await flushPromises();
+
+    const confirmButton = document.body.querySelector<HTMLButtonElement>(
+      '.ant-modal-confirm-btns .ant-btn-dangerous',
+    );
+    expect(confirmButton).not.toBeNull();
+    clickElement(confirmButton!);
+    await flushPromises();
+
+    expect(api.deleteResearchReview).toHaveBeenCalledWith('daily', '2026-08-30');
+    expect(wrapper.findAll('.archive-table tbody tr')).toHaveLength(0);
+    expect(wrapper.get('.archive-pagination .archive-total').text()).toContain('共 0 条记录');
   });
 
   it('shows 20 results per page and returns to page one after querying', async () => {

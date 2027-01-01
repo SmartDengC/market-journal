@@ -206,6 +206,47 @@ describe('memory index', () => {
     wrapper.unmount();
   });
 
+  it('refreshes the applied filters on the current page and resets to the default range', async () => {
+    api.listMemos
+      .mockResolvedValueOnce({ items: [listMemo], total: 21, page: 2, hasMore: false })
+      .mockResolvedValueOnce({ items: [listMemo], total: 21, page: 2, hasMore: false })
+      .mockResolvedValueOnce({ items: [listMemo], total: 1, page: 1, hasMore: false });
+    const router = createRouter({ history: createMemoryHistory(), routes: memoryRoutes });
+    await router.push('/memory?from=2026-08-01&to=2026-08-05&q=已查询&page=2');
+    const wrapper = mount(MemoryIndex, { attachTo: document.body, global: { plugins: [router] } });
+    await flushPromises();
+
+    const results = wrapper.get<HTMLDivElement>('.archive-results');
+    expect(results.get('.memo-list-item').exists()).toBe(true);
+    expect(wrapper.get('nav.archive-pagination').text()).toContain('共 21 条记录');
+    const input = wrapper.get<HTMLInputElement>('input[placeholder="搜索 Memo 正文或附件名"]');
+    await input.setValue('未提交的新关键词');
+    const [fromPicker] = wrapper.findAllComponents({ name: 'ADatePicker' });
+    fromPicker!.vm.$emit('update:value', '2026-08-02');
+    results.element.scrollTop = 80;
+    await wrapper.get('button[aria-label="刷新列表"]').trigger('click');
+    await flushPromises();
+
+    expect(api.listMemos).toHaveBeenLastCalledWith(
+      { from: '2026-08-01', page: 2, pageSize: 20, q: '已查询', to: '2026-08-05' },
+      expect.any(AbortSignal),
+    );
+    expect(results.element.scrollTop).toBe(0);
+    expect(router.currentRoute.value.query.page).toBe('2');
+
+    const reset = wrapper.findAll('.memo-filter-bar button').find((button) => buttonText(button.element) === '重置');
+    await reset!.trigger('click');
+    await flushPromises();
+
+    expect(api.listMemos).toHaveBeenLastCalledWith(
+      { from: '2026-07-28', page: 1, pageSize: 20, q: undefined, to: '2026-08-27' },
+      expect.any(AbortSignal),
+    );
+    expect(router.currentRoute.value.query).toEqual({ from: '2026-07-28', to: '2026-08-27' });
+    expect(input.element.value).toBe('');
+    wrapper.unmount();
+  });
+
   it('opens memo details in a centered dialog with rendered Markdown', async () => {
     api.listMemos.mockResolvedValueOnce({
       hasMore: false,
