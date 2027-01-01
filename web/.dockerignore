@@ -1,5 +1,8 @@
 .git
 .gitignore
+.agents
+.openai
+.idea
 .vercel
 .nuxt
 node_modules
@@ -7,8 +10,18 @@ node_modules
 dist
 **/dist
 test-results
+playwright-report
+coverage
 .pnpm-store
 .DS_Store
+api
+deploy
+docs
+e2e
+reviews
+reviews_trading
+tests
+*.md
 .env
 .env.local
 .env.*

@@ -12,12 +12,18 @@ const compose = readFileSync(resolve(root, '../compose.yaml'), 'utf8');
 describe('frontend server deployment configuration', () => {
   it('builds the web-antd application and serves its dist output', () => {
     expect(dockerfile).not.toContain('--mount=type=cache');
+    expect(dockerfile).toContain('corepack enable');
+    expect(dockerfile).not.toContain('npm i -g corepack');
+    expect(dockerfile).toContain('COREPACK_NPM_REGISTRY=$NPM_REGISTRY');
+    expect(dockerfile).toContain('npm_config_registry=$NPM_REGISTRY');
     expect(dockerfile).toContain('fetch-retries 5');
     expect(dockerfile).toContain('fetch-timeout 300000');
     expect(dockerfile).toContain('NODE_OPTIONS=--max-old-space-size=1536');
-    expect(dockerfile).toContain('network-concurrency 1');
+    expect(dockerfile).toContain('network-concurrency 8');
+    expect(dockerfile).toContain('child-concurrency 1');
     expect(dockerfile).toContain('npm_config_workspace_concurrency=1');
     expect(dockerfile).toContain('workspaceConcurrency: 1');
+    expect(dockerfile).toContain("COPY apps/web-antd ./apps/web-antd");
     expect(dockerfile).toContain('RUN pnpm run build');
     expect(dockerfile).toContain(
       'COPY --from=builder /app/apps/web-antd/dist /usr/share/nginx/html',
@@ -61,7 +67,7 @@ describe('frontend server deployment configuration', () => {
     expect(compose).toContain('container_name: market-journal-frontend');
     expect(compose).toContain('container_name: market-journal-api');
     expect(compose).toContain('dockerfile: scripts/deploy/Dockerfile');
-    expect(compose).toContain('NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org/}');
+    expect(compose).toContain('NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com/}');
     expect(compose).toContain('"${FRONTEND_PORT:-8090}:8080"');
     expect(compose).not.toContain('SINA_RELAY');
     expect(compose).not.toContain('8091');
