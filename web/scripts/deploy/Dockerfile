@@ -5,7 +5,8 @@ ARG NPM_REGISTRY=https://registry.npmjs.org/
 # --max-old-space-size
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-ENV NODE_OPTIONS=--max-old-space-size=8192
+# 2 GiB 云主机构建会被 8G heap 直接 OOM（exit 137）。
+ENV NODE_OPTIONS=--max-old-space-size=1536
 ENV TZ=Asia/Shanghai
 ENV CI=true
 
@@ -23,7 +24,9 @@ RUN pnpm config set registry "$NPM_REGISTRY" \
     && pnpm config set fetch-retry-mintimeout 10000 \
     && pnpm config set fetch-retry-maxtimeout 120000 \
     && pnpm config set fetch-timeout 300000 \
-    && pnpm config set network-concurrency 4 \
+    && pnpm config set network-concurrency 1 \
+    && pnpm config set child-concurrency 1 \
+    && pnpm config set workspace-concurrency 1 \
     && pnpm install --frozen-lockfile
 RUN pnpm run build
 

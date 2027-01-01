@@ -14,7 +14,9 @@ describe('frontend server deployment configuration', () => {
     expect(dockerfile).not.toContain('--mount=type=cache');
     expect(dockerfile).toContain('fetch-retries 5');
     expect(dockerfile).toContain('fetch-timeout 300000');
-    expect(dockerfile).toContain('network-concurrency 4');
+    expect(dockerfile).toContain('NODE_OPTIONS=--max-old-space-size=1536');
+    expect(dockerfile).toContain('network-concurrency 1');
+    expect(dockerfile).toContain('workspace-concurrency 1');
     expect(dockerfile).toContain('RUN pnpm run build');
     expect(dockerfile).toContain(
       'COPY --from=builder /app/apps/web-antd/dist /usr/share/nginx/html',

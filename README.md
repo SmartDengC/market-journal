@@ -7,6 +7,23 @@
 
 服务器上用根目录 [`compose.yaml`](compose.yaml) 同时启动前端 Nginx 和 FastAPI。PostgreSQL 与 MinIO 继续用现成实例，不包含 Caddy。复制 [`.env.example`](.env.example) 为 `.env` 后：
 
+2 GiB 机器必须先有 swap，否则前端镜像构建会在 `pnpm install` 时被杀掉（exit 137）：
+
+```bash
+swapon --show
+free -h
+```
+
+没有 swap 时：
+
+```bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
 ```bash
 docker compose config -q
 docker compose up -d --build
