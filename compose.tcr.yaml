@@ -1,0 +1,18 @@
+# 腾讯云 TCR 个人版部署覆盖配置（不在服务器上编译，直接拉取镜像）
+# 用法：
+#   docker login --username=<腾讯云账号ID> ccr.ccs.tencentyun.com
+#   docker compose -f compose.yaml -f compose.tcr.yaml pull
+#   docker compose -f compose.yaml -f compose.tcr.yaml up -d --no-build
+
+services:
+  migrate:
+    image: ccr.ccs.tencentyun.com/${TCR_NAMESPACE:?请在 .env 中设置 TCR_NAMESPACE}/market-journal-api:${IMAGE_TAG:-latest}
+    pull_policy: always
+
+  api:
+    image: ccr.ccs.tencentyun.com/${TCR_NAMESPACE:?请在 .env 中设置 TCR_NAMESPACE}/market-journal-api:${IMAGE_TAG:-latest}
+    pull_policy: always
+
+  frontend:
+    image: ccr.ccs.tencentyun.com/${TCR_NAMESPACE:?请在 .env 中设置 TCR_NAMESPACE}/market-journal-frontend:${IMAGE_TAG:-latest}
+    pull_policy: always

@@ -1,0 +1,147 @@
+name: Build and Push Docker Images (TCR)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'api/**'
+      - 'web/**'
+      - '.github/workflows/docker-publish.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Which image(s) to build and push'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - api
+          - frontend
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TCR_REGISTRY: ccr.ccs.tencentyun.com
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.filter.outputs.matrix }}
+      has_targets: ${{ steps.filter.outputs.has_targets }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: filter
+        run: |
+          API=false
+          FRONTEND=false
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TARGET="${{ inputs.target }}"
+            if [ "$TARGET" = "all" ] || [ "$TARGET" = "api" ]; then API=true; fi
+            if [ "$TARGET" = "all" ] || [ "$TARGET" = "frontend" ]; then FRONTEND=true; fi
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              CHANGED=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
+            else
+              CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || printf 'api/\nweb/\n')
+            fi
+            echo "Changed files:"
+            echo "$CHANGED"
+
+            if echo "$CHANGED" | grep -qE '^(api/|\.github/workflows/docker-publish\.yml$)'; then
+              API=true
+            fi
+            if echo "$CHANGED" | grep -qE '^(web/|\.github/workflows/docker-publish\.yml$)'; then
+              FRONTEND=true
+            fi
+          fi
+
+          MATRIX=$(API="$API" FRONTEND="$FRONTEND" python3 -c '
+          import json, os
+          items = []
+          if os.environ["API"] == "true":
+              items.append({
+                  "name": "api",
+                  "context": "./api",
+                  "file": "./api/Dockerfile",
+                  "repo": "market-journal-api",
+                  "build_args": "UV_DEFAULT_INDEX=https://pypi.org/simple",
+              })
+          if os.environ["FRONTEND"] == "true":
+              items.append({
+                  "name": "frontend",
+                  "context": "./web",
+                  "file": "./web/scripts/deploy/Dockerfile",
+                  "repo": "market-journal-frontend",
+                  "build_args": "NPM_REGISTRY=https://registry.npmjs.org",
+              })
+          print(json.dumps(items))
+          ')
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+          if [ "$API" = "true" ] || [ "$FRONTEND" = "true" ]; then
+            echo "has_targets=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_targets=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-push:
+    needs: changes
+    if: needs.changes.outputs.has_targets == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.changes.outputs.matrix) }}
+
+    steps:
+      - name: Check required TCR config
+        env:
+          TCR_NAMESPACE: ${{ vars.TCR_NAMESPACE || secrets.TCR_NAMESPACE }}
+          TCR_USERNAME: ${{ secrets.TCR_USERNAME }}
+          TCR_PASSWORD: ${{ secrets.TCR_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$TCR_NAMESPACE" ] && missing="$missing TCR_NAMESPACE"
+          [ -z "$TCR_USERNAME" ] && missing="$missing secrets.TCR_USERNAME"
+          [ -z "$TCR_PASSWORD" ] && missing="$missing secrets.TCR_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub Actions configuration:$missing"
+            exit 1
+          fi
+          echo "TCR_NAMESPACE=$TCR_NAMESPACE" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Tencent Cloud TCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.TCR_REGISTRY }}
+          username: ${{ secrets.TCR_USERNAME }}
+          password: ${{ secrets.TCR_PASSWORD }}
+
+      - name: Build and push ${{ matrix.name }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.TCR_REGISTRY }}/${{ env.TCR_NAMESPACE }}/${{ matrix.repo }}:latest
+            ${{ env.TCR_REGISTRY }}/${{ env.TCR_NAMESPACE }}/${{ matrix.repo }}:${{ github.sha }}
+          build-args: ${{ matrix.build_args }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
