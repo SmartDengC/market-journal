@@ -69,6 +69,7 @@ describe('frontend server deployment configuration', () => {
     expect(compose).toContain('dockerfile: scripts/deploy/Dockerfile');
     expect(compose).toContain('NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com/}');
     expect(compose).toContain('"${FRONTEND_PORT:-8090}:8080"');
+    expect(compose).toContain('http://127.0.0.1:8080/');
     expect(compose).not.toContain('SINA_RELAY');
     expect(compose).not.toContain('8091');
     expect(compose).not.toContain('caddy');

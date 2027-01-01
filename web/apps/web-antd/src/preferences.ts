@@ -45,7 +45,7 @@ export const overridesPreferences = defineOverridesPreferences({
   },
   tabbar: { enable: false },
   theme: {
-    colorPrimary: 'hsl(151 34% 34%)',
+    colorPrimary: 'hsl(221 83% 53%)',
     mode: 'light',
     radius: '0.5',
     semiDarkSidebar: true,
