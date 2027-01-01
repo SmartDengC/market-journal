@@ -7,6 +7,7 @@ ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 # 2 GiB 云主机构建会被 8G heap 直接 OOM（exit 137）。
 ENV NODE_OPTIONS=--max-old-space-size=1536
+ENV npm_config_workspace_concurrency=1
 ENV TZ=Asia/Shanghai
 ENV CI=true
 
@@ -26,8 +27,7 @@ RUN pnpm config set registry "$NPM_REGISTRY" \
     && pnpm config set fetch-timeout 300000 \
     && pnpm config set network-concurrency 1 \
     && pnpm config set child-concurrency 1 \
-    && pnpm config set workspace-concurrency 1 \
-    && pnpm install --frozen-lockfile
+    && pnpm install --frozen-lockfile --workspace-concurrency=1
 RUN pnpm run build
 
 RUN echo "Builder Success 🎉"
