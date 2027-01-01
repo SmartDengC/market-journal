@@ -15,6 +15,7 @@ describe('frontend server deployment configuration', () => {
     expect(dockerfile).toContain('corepack enable');
     expect(dockerfile).not.toContain('npm i -g corepack');
     expect(dockerfile).toContain('COREPACK_NPM_REGISTRY=$NPM_REGISTRY');
+    expect(dockerfile).toContain('REGISTRY="${NPM_REGISTRY%/}"');
     expect(dockerfile).toContain('npm_config_registry=$NPM_REGISTRY');
     expect(dockerfile).toContain('fetch-retries 5');
     expect(dockerfile).toContain('fetch-timeout 300000');
@@ -24,7 +25,7 @@ describe('frontend server deployment configuration', () => {
     expect(dockerfile).toContain('npm_config_workspace_concurrency=1');
     expect(dockerfile).toContain('workspaceConcurrency: 1');
     expect(dockerfile).toContain("COPY apps/web-antd ./apps/web-antd");
-    expect(dockerfile).toContain('RUN pnpm run build');
+    expect(dockerfile).toContain('RUN COREPACK_NPM_REGISTRY="${NPM_REGISTRY%/}" pnpm run build');
     expect(dockerfile).toContain(
       'COPY --from=builder /app/apps/web-antd/dist /usr/share/nginx/html',
     );
@@ -67,7 +68,7 @@ describe('frontend server deployment configuration', () => {
     expect(compose).toContain('container_name: market-journal-frontend');
     expect(compose).toContain('container_name: market-journal-api');
     expect(compose).toContain('dockerfile: scripts/deploy/Dockerfile');
-    expect(compose).toContain('NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com/}');
+    expect(compose).toContain('NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}');
     expect(compose).toContain('"${FRONTEND_PORT:-8090}:8080"');
     expect(compose).toContain('http://127.0.0.1:8080/');
     expect(compose).not.toContain('SINA_RELAY');

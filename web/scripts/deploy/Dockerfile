@@ -1,6 +1,6 @@
 FROM node:22-slim AS builder
 
-ARG NPM_REGISTRY=https://registry.npmmirror.com/
+ARG NPM_REGISTRY=https://registry.npmmirror.com
 
 # --max-old-space-size
 ENV PNPM_HOME="/pnpm"
@@ -30,10 +30,13 @@ COPY apps/web-antd/package.json ./apps/web-antd/package.json
 
 # 2. 安装构建 web-antd 所需的 workspace 依赖，并只编译 vite build 必需的 3 个内部 stub。
 #    workspaceConcurrency 只能写在 pnpm-workspace.yaml；保留子进程并发为 1 防 OOM，放开网络并发加速下载。
-RUN printf 'registry=%s\n' "$NPM_REGISTRY" > .npmrc \
+#    Corepack 拼接 URL 时不会去除尾部斜杠（会导致 //pnpm/11.16.0 返回 404），这里统一去尾斜杠。
+RUN REGISTRY="${NPM_REGISTRY%/}" \
+    && export COREPACK_NPM_REGISTRY="$REGISTRY" npm_config_registry="$REGISTRY" \
+    && printf 'registry=%s\n' "$REGISTRY" > .npmrc \
     && printf '\nworkspaceConcurrency: 1\n' >> pnpm-workspace.yaml \
     && node -e 'const fs=require("node:fs");const pkg=JSON.parse(fs.readFileSync("package.json","utf8"));pkg.scripts.postinstall="corepack pnpm --filter @vben/node-utils --filter @vben-core/shared --filter @vben/vite-config run stub";fs.writeFileSync("package.json",JSON.stringify(pkg,null,2)+"\n");' \
-    && pnpm config set registry "$NPM_REGISTRY" \
+    && pnpm config set registry "$REGISTRY" \
     && pnpm config set fetch-retries 5 \
     && pnpm config set fetch-retry-factor 2 \
     && pnpm config set fetch-retry-mintimeout 10000 \
@@ -50,7 +53,7 @@ RUN printf 'registry=%s\n' "$NPM_REGISTRY" > .npmrc \
 
 # 3. 最后复制经常变动的业务应用源码并打包
 COPY apps/web-antd ./apps/web-antd
-RUN pnpm run build
+RUN COREPACK_NPM_REGISTRY="${NPM_REGISTRY%/}" pnpm run build
 
 RUN echo "Builder Success 🎉"
 
