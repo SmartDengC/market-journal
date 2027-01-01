@@ -17,7 +17,7 @@ describe('frontend server deployment configuration', () => {
     expect(dockerfile).toContain('NODE_OPTIONS=--max-old-space-size=1536');
     expect(dockerfile).toContain('network-concurrency 1');
     expect(dockerfile).toContain('npm_config_workspace_concurrency=1');
-    expect(dockerfile).toContain('--workspace-concurrency=1');
+    expect(dockerfile).toContain('workspaceConcurrency: 1');
     expect(dockerfile).toContain('RUN pnpm run build');
     expect(dockerfile).toContain(
       'COPY --from=builder /app/apps/web-antd/dist /usr/share/nginx/html',

@@ -18,8 +18,10 @@ WORKDIR /app
 # copy package.json and pnpm-lock.yaml to workspace
 COPY . /app
 
-# 安装依赖
-RUN pnpm config set registry "$NPM_REGISTRY" \
+# 安装依赖。workspaceConcurrency 只能写在 pnpm-workspace.yaml，
+# 不能放进全局 config.yaml，也不能当 `pnpm install` 的 CLI 参数。
+RUN printf '\nworkspaceConcurrency: 1\n' >> pnpm-workspace.yaml \
+    && pnpm config set registry "$NPM_REGISTRY" \
     && pnpm config set fetch-retries 5 \
     && pnpm config set fetch-retry-factor 2 \
     && pnpm config set fetch-retry-mintimeout 10000 \
@@ -27,7 +29,7 @@ RUN pnpm config set registry "$NPM_REGISTRY" \
     && pnpm config set fetch-timeout 300000 \
     && pnpm config set network-concurrency 1 \
     && pnpm config set child-concurrency 1 \
-    && pnpm install --frozen-lockfile --workspace-concurrency=1
+    && pnpm install --frozen-lockfile
 RUN pnpm run build
 
 RUN echo "Builder Success 🎉"
