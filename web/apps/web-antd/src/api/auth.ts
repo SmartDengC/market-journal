@@ -6,6 +6,12 @@ import type {
 import { encryptPassword, type LoginEncryptionKey } from './login-crypto';
 import { requestClient } from './request';
 
+interface AccountSettings {
+  passwordOverridden: boolean;
+  sessionHours: number;
+  username: string;
+}
+
 /**
  * 获取当前会话信息
  * 用于检查登录状态和获取用户信息
@@ -49,6 +55,31 @@ function logout() {
   return requestClient.post<{ loggedIn: boolean }>('/api/auth/logout');
 }
 
+function fetchAccount() {
+  return requestClient.get<AccountSettings>('/api/auth/account');
+}
+
+function updateAccount(payload: { sessionHours: number }) {
+  return requestClient.put<AccountSettings>('/api/auth/account', payload);
+}
+
+function changePassword(payload: { currentPassword: string; newPassword: string }) {
+  return requestClient
+    .get<LoginEncryptionKey>('/api/auth/encryption-key')
+    .then(async (encryptionKey) => {
+      const current = await encryptPassword(payload.currentPassword, encryptionKey);
+      const next = await encryptPassword(payload.newPassword, encryptionKey);
+      if (current.keyId !== next.keyId) {
+        throw new Error('登录加密密钥已变化，请重试');
+      }
+      return requestClient.post<AccountSettings>('/api/auth/password', {
+        encryptedCurrentPassword: current.ciphertext,
+        encryptedNewPassword: next.ciphertext,
+        keyId: current.keyId,
+      });
+    });
+}
+
 /**
  * 从会话响应中提取用户信息
  * @param response 会话响应
@@ -58,4 +89,13 @@ function sessionUser(response: SessionResponse): null | SessionUser {
   return response.loggedIn ? response.user : null;
 }
 
-export { fetchSession, login, logout, sessionUser };
+export {
+  type AccountSettings,
+  changePassword,
+  fetchAccount,
+  fetchSession,
+  login,
+  logout,
+  sessionUser,
+  updateAccount,
+};

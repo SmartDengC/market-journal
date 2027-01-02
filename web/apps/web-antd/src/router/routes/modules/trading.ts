@@ -46,13 +46,13 @@ const routes: RouteRecordRaw[] = [
       },
       {
         component: () => import('#/views/trading/options.vue'),
-        meta: { hideInMenu: true, icon: 'lucide:book-text', title: '录入字段' },
+        meta: { icon: 'lucide:database', title: '数据配置' },
         name: 'TradingOptions',
         path: '/trading/options',
       },
       {
         component: () => import('#/views/trading/settings.vue'),
-        meta: { hideInMenu: true, icon: 'lucide:settings-2', title: '设置与导出' },
+        meta: { hideInMenu: true, icon: 'lucide:settings-2', title: '设置' },
         name: 'TradingSettings',
         path: '/trading/settings',
       },

@@ -328,6 +328,9 @@ const headerSlots = computed(() => {
             @select="handleMenuSelect"
           />
         </template>
+        <template v-if="slots.preferences" #preferences>
+          <slot name="preferences"></slot>
+        </template>
         <template #user-dropdown>
           <slot name="user-dropdown"></slot>
         </template>

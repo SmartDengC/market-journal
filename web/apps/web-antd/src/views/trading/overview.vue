@@ -132,7 +132,7 @@ onBeforeUnmount(() => loadController?.abort());
 </script>
 
 <template>
-  <div class="view-root">
+  <div class="view-root overview-page">
     <PageFrame kicker="PRIVATE OVERVIEW" title="交易总览" subtitle="收益结果与执行纪律放在同一张桌面上。">
     <template #actions>
       <Button @click="load"><ReloadOutlined />刷新</Button>

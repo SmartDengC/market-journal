@@ -74,6 +74,22 @@ class SessionView(ApiModel):
     user: UserView | None = None
 
 
+class AccountView(ApiModel):
+    username: str
+    session_hours: int
+    password_overridden: bool
+
+
+class AccountUpdate(ApiModel):
+    session_hours: int = Field(ge=1, le=720)
+
+
+class PasswordChangeInput(ApiModel):
+    key_id: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
+    encrypted_current_password: str = Field(min_length=1, max_length=1024)
+    encrypted_new_password: str = Field(min_length=1, max_length=1024)
+
+
 class ResearchReviewInput(ApiModel):
     title: str = Field(min_length=1, max_length=200)
     date_label: str = Field(min_length=1, max_length=80)

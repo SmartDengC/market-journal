@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const requestClient = {
   get: vi.fn(),
   post: vi.fn(),
+  put: vi.fn(),
 };
 
 vi.mock('#/api/request', () => ({ requestClient }));
@@ -50,5 +51,65 @@ describe('cookie session API', () => {
 
     await expect(login({ password: 'secret', username: 'admin' })).rejects.toThrow('key unavailable');
     expect(requestClient.post).not.toHaveBeenCalled();
+  });
+
+  it('reads and updates the account without sending a password', async () => {
+    vi.resetModules();
+    requestClient.get.mockReset().mockResolvedValue({
+      passwordOverridden: false,
+      sessionHours: 2,
+      username: 'admin',
+    });
+    requestClient.put.mockReset().mockResolvedValue({
+      passwordOverridden: false,
+      sessionHours: 12,
+      username: 'admin',
+    });
+    const { fetchAccount, updateAccount } = await import('#/api/auth');
+
+    await fetchAccount();
+    await updateAccount({ sessionHours: 12 });
+
+    expect(requestClient.get).toHaveBeenCalledWith('/api/auth/account');
+    expect(requestClient.put).toHaveBeenCalledWith('/api/auth/account', { sessionHours: 12 });
+  });
+
+  it('submits the current and new passwords as ciphertexts from one key', async () => {
+    vi.resetModules();
+    requestClient.get.mockReset().mockResolvedValue({
+      algorithm: 'RSA-OAEP-256',
+      keyId: 'key-id',
+      publicKey: 'public-key',
+    });
+    requestClient.post.mockReset().mockResolvedValue({
+      passwordOverridden: true,
+      sessionHours: 2,
+      username: 'admin',
+    });
+    const { encryptPassword } = await import('#/api/login-crypto');
+    vi.mocked(encryptPassword).mockReset();
+    vi.mocked(encryptPassword)
+      .mockResolvedValueOnce({ ciphertext: 'current-cipher', keyId: 'key-id' })
+      .mockResolvedValueOnce({ ciphertext: 'next-cipher', keyId: 'key-id' });
+    const { changePassword } = await import('#/api/auth');
+
+    await changePassword({ currentPassword: 'old-secret', newPassword: 'new-secret' });
+
+    const encryptionKey = {
+      algorithm: 'RSA-OAEP-256',
+      keyId: 'key-id',
+      publicKey: 'public-key',
+    };
+    expect(requestClient.get).toHaveBeenCalledWith('/api/auth/encryption-key');
+    expect(encryptPassword).toHaveBeenNthCalledWith(1, 'old-secret', encryptionKey);
+    expect(encryptPassword).toHaveBeenNthCalledWith(2, 'new-secret', encryptionKey);
+    expect(requestClient.post).toHaveBeenCalledWith('/api/auth/password', {
+      encryptedCurrentPassword: 'current-cipher',
+      encryptedNewPassword: 'next-cipher',
+      keyId: 'key-id',
+    });
+    const body = JSON.stringify(requestClient.post.mock.calls[0]?.[1]);
+    expect(body).not.toContain('old-secret');
+    expect(body).not.toContain('new-secret');
   });
 });

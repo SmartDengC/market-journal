@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { Settings } from '@vben/icons';
 import { BasicLayout, GlobalSearch, UserDropdown } from '@vben/layouts';
 import { useAccessStore, useUserStore } from '@vben/stores';
 import { openWindow } from '@vben/utils';
@@ -15,16 +16,6 @@ const userStore = useUserStore();
 
 const avatar = '/favicon.svg';
 const menus = computed(() => [
-  {
-    handler: () => router.push('/trading/settings'),
-    icon: 'lucide:settings-2',
-    text: '设置与导出',
-  },
-  {
-    handler: () => router.push('/trading/options'),
-    icon: 'lucide:book-text',
-    text: '数据配置',
-  },
   {
     handler: () =>
       openWindow('https://github.com/SmartDengC/stock-exchange-reviews', {
@@ -47,6 +38,18 @@ function handleLogout() {
   >
     <template #global-search>
       <GlobalSearch :menus="accessStore.accessMenus" class="market-menu-search" />
+    </template>
+    <template #preferences>
+      <div class="mr-1">
+        <button
+          type="button"
+          class="inline-flex size-8 items-center justify-center rounded-full text-foreground/80 hover:bg-accent hover:text-accent-foreground"
+          aria-label="设置"
+          @click="router.push('/trading/settings')"
+        >
+          <Settings class="size-4 text-foreground" />
+        </button>
+      </div>
     </template>
     <template #user-dropdown>
       <UserDropdown

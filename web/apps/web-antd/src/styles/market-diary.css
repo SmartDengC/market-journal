@@ -1264,6 +1264,67 @@ button:active {
 .symbol-link small,
 .cell-subtitle { color: var(--md-muted); display: block; font-size: 0.7rem; }
 .ledger-panel .ant-pagination { margin-top: 1rem; }
+
+.data-config-page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  height: var(--vben-content-height, 100dvh);
+  min-height: 0;
+}
+.data-config-page > .ant-alert,
+.data-config-page > .data-config-filter { flex: none; }
+.data-config-filter {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin: 0;
+}
+.data-config-filter > .ant-input,
+.data-config-filter > .ant-input-affix-wrapper { flex: 1 1 14rem; max-width: 18rem; }
+.data-config-filter > .ant-select { flex: 0 0 10.5rem; width: 10.5rem; }
+.data-config-filter-actions { display: flex; gap: 0.5rem; margin-left: auto; }
+.data-config-toolbar {
+  align-items: center;
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  margin-bottom: 0.85rem;
+}
+.data-config-toolbar h2 { color: var(--md-text); font-size: 0.95rem; font-weight: 650; margin: 0; }
+.data-config-toolbar p { color: var(--md-muted); font-size: 0.78rem; margin: 0.15rem 0 0; }
+.data-config-toolbar-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.data-config-actions { display: flex; gap: 0.15rem; justify-content: flex-end; }
+.data-config-actions .ant-btn {
+  align-items: center;
+  color: var(--md-muted);
+  display: inline-flex;
+  height: 1.75rem;
+  justify-content: center;
+  padding: 0;
+  width: 1.75rem;
+}
+.data-config-actions .ant-btn:hover { color: var(--md-accent); }
+.data-config-actions .is-delete:hover { color: var(--md-negative); }
+.data-config-check { text-align: center; width: 2.75rem; }
+.data-config-page .ledger-table { min-width: 40rem; }
+.data-config-page .ledger-table thead th {
+  background: var(--md-surface);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.data-config-pagination {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+.data-config-pagination > span { color: var(--md-muted); font-size: 0.8rem; }
+.data-config-pagination strong { color: var(--md-text); font-weight: 650; }
+.data-config-form-error { margin-bottom: 0.75rem; }
 .ledger-pagination {
   border-top: 1px solid var(--md-border);
   flex: none;
@@ -1280,6 +1341,15 @@ button:active {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+
+.overview-page {
+  overflow-y: auto;
+}
+
+.overview-page > .page-frame {
+  flex: none;
+  min-height: auto;
 }
 
 .view-root > .page-frame > .page-header { flex: none; }
@@ -1690,6 +1760,10 @@ button:active {
 .settings-options { grid-column: 1 / -1; }
 .settings-inline { align-items: center; margin: 1rem 0 0; }
 .settings-inline .ant-input { max-width: 22rem; }
+.settings-stack { display: grid; gap: 1rem; }
+.account-form { max-width: 28rem; }
+.account-form .ant-input-number { width: 8rem; }
+.market-panel .account-form + h3 { margin: 1.5rem 0 0.35rem; }
 .option-groups { display: grid; gap: 1.25rem; grid-template-columns: repeat(3, 1fr); margin-top: 1.5rem; }
 .option-groups h3 { font-size: 0.85rem; margin-bottom: 0.5rem; }
 .option-list { display: grid; }
